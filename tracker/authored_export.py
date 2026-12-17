@@ -6,8 +6,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from django.conf import settings
-
 from .models import ExportStyleTemplate
 
 logger = logging.getLogger(__name__)

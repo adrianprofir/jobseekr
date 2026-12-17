@@ -9,7 +9,14 @@ from django.utils import timezone
 
 from demo import pdf, seed
 from tracker.forms import validate_document_file
-from tracker.models import Application, ApplicationEvent, AuthoredDocument, Company, Document, Status
+from tracker.models import (
+    Application,
+    ApplicationEvent,
+    AuthoredDocument,
+    Company,
+    Document,
+    Status,
+)
 from tracker.reminders import due_reminders, upcoming_reminders
 
 pytestmark = pytest.mark.django_db
