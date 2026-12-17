@@ -16,6 +16,7 @@ from tracker import urls
 from tracker.models import (
     Application,
     ApplicationEvent,
+    Attachment,
     AuthoredDocument,
     Company,
     Document,
@@ -33,6 +34,10 @@ OBJECT_KINDS = {
     "application-status": "application",
     "application-note": "application",
     "application-delete": "application",
+    "application-files-upload": "application",
+    "application-files-attach": "application",
+    "application-file-remove": "attached",
+    "application-file-sent": "attached",
     "follow-up-done": "application",
     "follow-up-snooze": "application",
     "company-detail": "company",
@@ -111,6 +116,17 @@ def make_account_data(owner, name):
         original_filename=spare_upload.name,
         size=spare_upload.size,
     )
+    # A second CV on the application, which can be removed or become the one sent.
+    attached_upload = make_pdf(f"{name} attached.pdf")
+    attached = Document.objects.create(
+        owner=owner,
+        kind=Document.Kind.CV,
+        label=f"{name} attached CV",
+        file=attached_upload,
+        original_filename=attached_upload.name,
+        size=attached_upload.size,
+    )
+    application.attachments.create(document=attached)
     # A company with no applications, so the company delete URL would succeed.
     empty = Company.objects.create(owner=owner, name=f"{name} Empty Co")
     authored_base = AuthoredDocument.objects.create(
@@ -133,6 +149,7 @@ def make_account_data(owner, name):
         "company": empty,
         "document": spare,
         "letter": letter,
+        "attached": attached,
         "authored_base": authored_base,
         "authored_tailored": authored_tailored,
     }
@@ -150,6 +167,9 @@ def object_url(route, data, *, missing=False):
         app_pk = 999_999 if missing else data["application"].pk
         doc_pk = 999_999 if missing else data["authored_tailored"].pk
         return reverse(route, args=[app_pk, doc_pk])
+    if route in {"application-file-remove", "application-file-sent"}:
+        app_pk = 999_999 if missing else data["application"].pk
+        return reverse(route, args=[app_pk, data["attached"].pk])
     kind = OBJECT_KINDS[route]
     pk = 999_999 if missing else data[kind].pk
     return reverse(route, args=[pk])
@@ -177,7 +197,12 @@ def snapshot(owner):
         "documents": sorted(Document.objects.filter(owner=owner).values_list("label", "file")),
         "applications": sorted(
             Application.objects.filter(owner=owner).values_list(
-                "role_title", "status", "next_follow_up", "updated_at"
+                "role_title", "status", "next_follow_up", "updated_at", "cv"
+            )
+        ),
+        "attachments": sorted(
+            Attachment.objects.filter(application__owner=owner).values_list(
+                "application", "document"
             )
         ),
         "events": sorted(
@@ -357,4 +382,4 @@ def test_deleting_an_account_deletes_only_its_data(user, other, mine, theirs):
     assert not Application.objects.filter(owner_id=other.pk).exists()
     assert not AuthoredDocument.objects.filter(owner_id=other.pk).exists()
     assert Application.objects.filter(owner=user).count() == 1
-    assert Document.objects.filter(owner=user).count() == 3
+    assert Document.objects.filter(owner=user).count() == 4

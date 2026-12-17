@@ -4,7 +4,7 @@ Kim Sandvik, a fictional backend developer, has applied to fifteen roles at
 fictional companies, with every status, a history for each application, and
 follow-ups that are overdue, due today, gone quiet and coming up, so every page
 of the tracker has something to show on the first visit. Contacts use
-`.example` addresses. The three documents are generated PDFs (demo/pdf.py).
+`.example` addresses. The four documents are generated PDFs (demo/pdf.py).
 """
 
 from datetime import datetime, time, timedelta
@@ -44,6 +44,7 @@ COMPANIES = {
 
 CV_BACKEND = "cv-backend"
 CV_DATA = "cv-data"
+DIPLOMA = "diploma"
 LETTER = "letter-nordlys"
 
 AD = (
@@ -74,6 +75,7 @@ APPLICATIONS = [
         "contact": ("Mette Holm", "mette.holm@nordlys-energy.example"),
         "cv": CV_BACKEND,
         "letter": LETTER,
+        "files": [DIPLOMA],
         "ad": True,
         "notes": "Team of six; they deploy several times a day.",
         "history": [
@@ -127,6 +129,7 @@ APPLICATIONS = [
         "source": "Company website",
         "contact": ("Ali Navid", "ali.navid@granlund-health.example"),
         "cv": CV_DATA,
+        "files": [DIPLOMA],
         "ad": True,
         "history": [
             (8, "status", "applied", "interviewing", "First interview with the data team."),
@@ -375,6 +378,22 @@ DOCUMENTS = {
             ("subtitle", "A sample document for the jobseekr demo. The person is fictional."),
         ],
     },
+    DIPLOMA: {
+        "kind": Document.Kind.DIPLOMA,
+        "label": "Diploma - BSc Software Engineering",
+        "filename": "Kim Sandvik diploma BSc.pdf",
+        "uploaded": 45,
+        "lines": [
+            ("title", "Example University"),
+            ("subtitle", "Diploma"),
+            ("gap", ""),
+            ("body", f"This certifies that {PERSON} has completed the degree of"),
+            ("heading", "Bachelor of Science in Software Engineering"),
+            ("body", "180 ECTS credits, awarded in June 2019."),
+            ("gap", ""),
+            ("subtitle", "A sample document for the jobseekr demo. The person is fictional."),
+        ],
+    },
 }
 
 
@@ -494,6 +513,8 @@ def _seed_application(user, spec, companies, documents, today):
         ),
         posting_text=ad.replace("\n", " ") if ad else "",
     )
+    for key in spec.get("files", []):
+        application.attachments.create(document=documents[key])
     created_at = _at(today, started, hour=9)
     first_status = spec["history"][0][2] if spec["history"] and spec["history"][0][2] else None
     initial = first_status or spec["status"]

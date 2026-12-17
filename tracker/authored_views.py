@@ -393,12 +393,11 @@ def authored_mark_sent(request, application_pk, pk):
     form = MarkSentForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         replace = form.cleaned_data["replace_attachment"]
-        attach = False if existing and not replace else existing is None or replace
         try:
             freeze_authored_document(
                 document,
                 fmt=form.cleaned_data["fmt"],
-                attach_to_application=attach,
+                replace_sent=replace,
             )
         except FreezeError as exc:
             messages.error(request, str(exc))
@@ -408,11 +407,11 @@ def authored_mark_sent(request, application_pk, pk):
                 pk=document.pk,
             )
         messages.success(request, f"Marked {document.name} as sent.")
-        if existing and not attach:
+        if existing and not replace:
             messages.info(
                 request,
-                "The frozen file is saved on this document; the application's existing "
-                "attachment was left unchanged.",
+                f"It is listed under Files. {existing.label} is still recorded as the "
+                f"{existing.kind_in_text} sent.",
             )
         return redirect("application-detail", pk=application.pk)
 

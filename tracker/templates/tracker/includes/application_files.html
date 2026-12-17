@@ -1,0 +1,39 @@
+<article class="files" id="files" data-files
+  {% if uploads_enabled %}data-upload-url="{% url 'application-files-upload' application.pk %}" data-max-mb="{{ max_upload_mb }}"{% endif %}
+  data-attach-url="{% url 'application-files-attach' application.pk %}">
+  <header><strong>Files</strong> <span class="muted" data-files-count>{{ files|length }}</span></header>
+
+  <div data-files-list>{% include "tracker/includes/file_list.html" %}</div>
+
+  <div class="files-status" role="status" tabindex="-1" data-files-status></div>
+
+  {% if uploads_enabled %}
+  <form method="post" action="{% url 'application-files-upload' application.pk %}" enctype="multipart/form-data" class="file-upload" data-files-upload>
+    {% csrf_token %}
+    {# The script turns this plain form into the drop area and a list of chosen files. #}
+    <div class="file-drop" data-files-drop>
+      <label for="{{ upload_form.files.id_for_label }}"><span class="file-drop-hint" hidden data-files-hint>Drop files here, or </span><span class="file-drop-choose" data-files-choose>Choose files</span></label>
+      {{ upload_form.files }}
+      <small class="muted">PDF, DOCX, JPG or PNG, up to {{ max_upload_mb }} MB each.</small>
+    </div>
+    <div class="file-plain" data-files-plain>
+      <label for="{{ upload_form.kind.id_for_label }}">Kind</label>
+      {{ upload_form.kind }}
+      <button type="submit" class="secondary">Upload</button>
+    </div>
+    <ul class="file-queue" data-files-queue hidden></ul>
+    <div class="actions" data-files-queue-actions hidden>
+      <button type="button" data-files-send>Upload</button>
+      <button type="button" class="secondary outline" data-files-clear>Cancel</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted">Uploads are switched off {% if demo_mode %}in this demo{% else %}on this server{% endif %}. <a href="{% url 'document-upload' %}">Why?</a></p>
+  {% endif %}
+
+  <div data-files-picker>{% include "tracker/includes/file_picker.html" %}</div>
+
+  <footer>
+    <a href="{% url 'application-authored-list' application.pk %}">Written documents for this application</a>{% with tailored=application.authored_documents.all %}{% if tailored %} <span class="muted">({{ tailored|length }} tailored)</span>{% endif %}{% endwith %}
+  </footer>
+</article>

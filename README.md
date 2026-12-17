@@ -1,7 +1,7 @@
 # jobseekr
 
 A self-hosted job application tracker.
-Keep every application in one place: the company, the posting link, the exact CV and cover letter you sent, where it stands, and when to follow up.
+Keep every application in one place: the company, the posting link, the exact CV, cover letter and other files you sent, where it stands, and when to follow up.
 Your data stays on your own server.
 
 jobseekr is a small Django and PostgreSQL app that runs with Docker Compose.
@@ -15,14 +15,19 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 - **History per application.** Creation, status changes and edits that change recorded fields are logged with a timestamp, and you can add your own updates (for example "Sent a follow-up email") together with a new follow-up date.
   Rejected, withdrawn and no-response applications clear their follow-up date and ignore follow-up dates submitted with notes.
   Saving a non-wishlist application or changing its status away from wishlist fills a blank applied date with today; an existing applied date is preserved.
-- **Documents.** Upload the exact CV and cover letter (PDF or DOCX) sent with each application, or reuse one you uploaded before.
+- **Files on every application.** Attach the final CV, cover letter, diploma, transcript, reference letters, portfolio or any other file to an application: PDF, DOCX, JPG or PNG, as many as you need.
+  Drop several files on the application page at once, check the kind and name suggested for each, and follow the upload without the page reloading.
+  Files you uploaded before can be picked from your documents, so a diploma is uploaded once and reused.
+  One CV and one cover letter are marked as the ones you sent, and you can switch to another attached version.
+  Removing a file only takes it off that application, and the history records every change.
+- **Documents.** Every uploaded file is kept in one library, grouped by kind.
   Documents are never edited in place: a new version is a new upload, so every application keeps pointing at the file that was actually sent.
-  The Documents page shows which applications each file went to.
+  The Documents page shows which applications each file is attached to, and a file can be deleted once no application uses it.
 - **Written documents.** Maintain base CVs, cover letters and other Markdown documents in jobseekr, with a side-by-side editor and live preview.
   From an application, copy a base document and tailor it there; compare each copy to its base in a git-style diff.
   Export any document to Word or PDF, in a built-in CV style or in [the look of your own Word CV](#written-documents-from-markdown-to-word-and-pdf).
   When you explicitly mark a tailored document as sent and pick Word or PDF, jobseekr freezes that exact exported file and keeps the usual immutable upload record.
-  The frozen file is attached to the application as its CV or cover letter; if one is already attached, jobseekr asks before replacing it.
+  The frozen file is listed with the application's files as the CV or cover letter sent; if one is already recorded, jobseekr asks before replacing it and otherwise adds the new file next to it.
 - **Private files.** Uploads are stored outside the static files and are only served through a login-protected view.
   There is no public media URL.
 - **Overview** with status filters, search (company, role, location, contact, source, notes) and sorting.
@@ -80,7 +85,7 @@ Nothing is saved until you do.
 
 ### Application detail
 
-Status, contact, the exact CV and cover letter sent, and a history of every change.
+Status, contact, the files sent, and a history of every change.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/application-desktop-dark.png">
@@ -261,7 +266,7 @@ Two named volumes hold everything that matters:
 | Volume | Contents |
 | --- | --- |
 | `jobseekr_postgres-data` | The PostgreSQL database. |
-| `jobseekr_documents` | Uploaded CVs and cover letters. |
+| `jobseekr_documents` | Uploaded documents. |
 
 `docker compose down` keeps both volumes.
 `docker compose down -v` deletes them, and with them all your data.
@@ -356,7 +361,7 @@ It is meant for a dedicated demo deployment with its own database, never for an 
   "Try the demo" creates a sandbox account with a random username (`demo-` and eight hex digits) and no usable password, fills it with sample data and signs the browser in.
   Only that browser can ever use it.
   Pressing it again while signed in goes back to the same workspace.
-- **Sample data.** Each sandbox gets fifteen applications at fictional companies across every status, with contacts on `.example` addresses, a history for each, follow-ups that are overdue, due today, gone quiet and coming up, and three generated sample PDFs (two CVs and a cover letter) for a fictional person.
+- **Sample data.** Each sandbox gets fifteen applications at fictional companies across every status, with contacts on `.example` addresses, a history for each, follow-ups that are overdue, due today, gone quiet and coming up, and four generated sample PDFs (two CVs, a cover letter and a diploma) for a fictional person.
   Dates are relative to the day the sandbox is made.
   The bundle is `demo/seed.py`.
 - **Private to each visitor.** A sandbox is an ordinary account, so the per-account scoping keeps visitors from seeing each other's data.
@@ -371,7 +376,7 @@ It is meant for a dedicated demo deployment with its own database, never for an 
   Each sandbox holds at most `SANDBOX_MAX_APPLICATIONS` (200) applications and `SANDBOX_MAX_COMPANIES` (100) companies, notes and the copy of the ad have length limits, and request bodies are limited to 512 KB.
 - **No outbound requests.** Link capture runs with `CAPTURE_MODE=samples`: the overview offers five sample links (LinkedIn, Jobindex, Teamtailor and The Hub style pages, and an Indeed link that shows what happens when a board blocks the request), answered from the synthetic pages in `tracker/capture/postings/`.
   Any other link is refused without being fetched, and can still be saved by hand.
-- **No uploads.** `DOCUMENT_UPLOADS_ENABLED=false`: the upload page explains why, the forms have no file fields, and files in a request are skipped without being stored.
+- **No uploads.** `DOCUMENT_UPLOADS_ENABLED=false`: the upload page explains why, the forms have no file fields (the sample documents can still be attached), and files in a request are skipped without being stored.
   The sample documents stay viewable and downloadable.
 - **No e-mail.** The app refuses to start with `DEMO_MODE` on and `EMAIL_HOST` set, and also with `CAPTURE_MODE=live` or `DOCUMENT_UPLOADS_ENABLED=true`.
 - **Logging.** Creating, refusing, leaving and expiring a sandbox are logged by `demo.sandboxes` with the visitor's address.

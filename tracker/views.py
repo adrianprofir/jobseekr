@@ -20,6 +20,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .capture import board_name, capture_posting
 from .capture.samples import find_sample
+from .file_views import files_context
 from .forms import (
     ApplicationForm,
     CompanyForm,
@@ -94,7 +95,7 @@ def application_list(request):
         applications = applications.filter(status=status)
     else:
         status = ""
-    applications = applications.order_by(*SORT_OPTIONS[sort][1])
+    applications = applications.order_by(*SORT_OPTIONS[sort][1]).prefetch_related("attachments")
 
     total = sum(status_counts.values())
     closed = sum(status_counts.get(s, 0) for s in CLOSED_STATUSES)
@@ -142,6 +143,7 @@ def application_detail(request, pk):
             "application": application,
             "can_fetch_posting": can_fetch(application.posting_url),
             "events": application.events.all(),
+            **files_context(application),
             "status_form": StatusForm(initial={"status": application.status}),
             "note_form": NoteForm(),
         },
@@ -168,15 +170,13 @@ def _form_context(form, **extra):
 
 def _changed_labels(form):
     """Human-readable names of the fields an edit changed, for the history."""
-    ignore = {"new_cv_label", "new_cover_letter_label", "status"}
+    ignore = {"status"}
     if form.cleaned_data.get("status") in CLOSED_STATUSES:
         ignore.add("next_follow_up")
-    aliases = {"new_cv": "cv", "new_cover_letter": "cover_letter"}
     labels = []
     for name in form.changed_data:
         if name in ignore:
             continue
-        name = aliases.get(name, name)
         label = str(form.fields[name].label)
         label = label[0].lower() + label[1:]
         if label not in labels:
@@ -564,19 +564,36 @@ def company_delete(request, pk):
     return render(request, "tracker/company_confirm_delete.html", {"company": company})
 
 
+KIND_HEADINGS = {
+    Document.Kind.CV: "CVs",
+    Document.Kind.COVER_LETTER: "Cover letters",
+    Document.Kind.DIPLOMA: "Diplomas and certificates",
+    Document.Kind.TRANSCRIPT: "Transcripts",
+    Document.Kind.REFERENCE: "Reference letters",
+    Document.Kind.PORTFOLIO: "Portfolios",
+    Document.Kind.OTHER: "Other files",
+}
+
+
 def document_list(request):
     documents = Document.objects.filter(owner=request.user).prefetch_related(
-        "cv_applications__company", "cover_letter_applications__company"
+        "cv_applications__company",
+        "cover_letter_applications__company",
+        "attachments__application__company",
     )
     sections = {kind: [] for kind in Document.Kind}
     for document in documents:
-        used_in = [*document.cv_applications.all(), *document.cover_letter_applications.all()]
+        used_in = [
+            *document.cv_applications.all(),
+            *document.cover_letter_applications.all(),
+            *(attachment.application for attachment in document.attachments.all()),
+        ]
         sections[document.kind].append((document, used_in))
     return render(
         request,
         "tracker/document_list.html",
         {
-            "sections": [(kind.value, kind.label + "s", sections[kind]) for kind in Document.Kind],
+            "sections": [(KIND_HEADINGS[kind], items) for kind, items in sections.items() if items],
         },
     )
 
@@ -608,10 +625,9 @@ def document_download(request, pk):
     except FileNotFoundError:
         logger.error("Document %s file missing from storage: %s", document.pk, document.file.name)
         raise Http404("The file for this document is missing from storage.") from None
-    is_pdf = document.extension == "pdf"
     response = FileResponse(
         handle,
-        as_attachment=not is_pdf or "download" in request.GET,
+        as_attachment=not document.is_viewable or "download" in request.GET,
         filename=document.original_filename,
     )
     response["Cache-Control"] = "private, no-store"
@@ -622,8 +638,12 @@ def document_download(request, pk):
 def document_delete(request, pk):
     documents = Document.objects.filter(owner=request.user)
     document = get_object_or_404(documents, pk=pk)
+    in_use = (
+        "This document is attached to an application and cannot be deleted. "
+        "Remove it from the application first."
+    )
     if document.applications().exists():
-        messages.error(request, "This document was sent with an application and cannot be deleted.")
+        messages.error(request, in_use)
         return redirect("document-list")
     if request.method == "POST":
         try:
@@ -632,9 +652,7 @@ def document_delete(request, pk):
                 # The stored file goes after the commit (tracker.models.delete_document_file).
                 document.delete()
         except RestrictedError:
-            messages.error(
-                request, "This document was sent with an application and cannot be deleted."
-            )
+            messages.error(request, in_use)
             return redirect("document-list")
         logger.info("Document %s deleted: %s", pk, document.original_filename)
         messages.success(request, f"Deleted {document.label}.")

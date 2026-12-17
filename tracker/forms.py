@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from .models import (
+    SENT_KINDS,
     Application,
     Company,
     Document,
@@ -24,7 +25,11 @@ from .posting_body import normalize_markdown, paste_html_to_markdown, plain_from
 DOCUMENT_SIGNATURES = {
     ".pdf": b"%PDF-",
     ".docx": b"PK\x03\x04",
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
+    ".png": b"\x89PNG\r\n\x1a\n",
 }
+DOCUMENT_ACCEPT = ",".join(DOCUMENT_SIGNATURES)
 
 
 # The longest text a demo account may save in the fields that have no length
@@ -46,7 +51,7 @@ def limit_demo_text(form):
 def validate_document_file(upload):
     suffix = Path(upload.name).suffix.lower()
     if suffix not in DOCUMENT_SIGNATURES:
-        raise ValidationError("Upload a PDF or DOCX file.")
+        raise ValidationError("Upload a PDF, DOCX, JPG or PNG file.")
     max_bytes = settings.DOCUMENT_MAX_UPLOAD_MB * 1024 * 1024
     if upload.size > max_bytes:
         raise ValidationError(f"The file is larger than {settings.DOCUMENT_MAX_UPLOAD_MB} MB.")
@@ -112,7 +117,7 @@ class ApplicationForm(forms.ModelForm):
         label="Upload a new CV",
         required=False,
         validators=[validate_document_file],
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.docx"}),
+        widget=forms.ClearableFileInput(attrs={"accept": DOCUMENT_ACCEPT}),
     )
     new_cv_label = forms.CharField(
         label="Name for the new CV",
@@ -124,7 +129,7 @@ class ApplicationForm(forms.ModelForm):
         label="Upload a new cover letter",
         required=False,
         validators=[validate_document_file],
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.docx"}),
+        widget=forms.ClearableFileInput(attrs={"accept": DOCUMENT_ACCEPT}),
     )
     new_cover_letter_label = forms.CharField(
         label="Name for the new cover letter",
@@ -202,15 +207,21 @@ class ApplicationForm(forms.ModelForm):
             if not self.instance.pk:
                 self.fields["company_name"].widget.attrs["autofocus"] = True
         self.fields["work_mode"].choices = [("", "Not specified"), *WorkMode.choices]
-        self.fields["cv"].empty_label = "No CV / not recorded"
-        self.fields["cover_letter"].empty_label = "No cover letter"
-        for name in ("cv", "cover_letter"):
-            field = self.fields[name]
-            field.queryset = field.queryset.filter(owner=owner)
-            field.label_from_instance = document_choice_label
-        if not settings.DOCUMENT_UPLOADS_ENABLED:
-            for name in UPLOAD_FIELDS:
+        if self.instance.pk:
+            # A saved application has its files on its own page, so there is one place to
+            # change them.
+            for name in [*SENT_KINDS, *UPLOAD_FIELDS]:
                 del self.fields[name]
+        else:
+            self.fields["cv"].empty_label = "No CV / not recorded"
+            self.fields["cover_letter"].empty_label = "No cover letter"
+            for name in SENT_KINDS:
+                field = self.fields[name]
+                field.queryset = field.queryset.filter(owner=owner)
+                field.label_from_instance = document_choice_label
+            if not settings.DOCUMENT_UPLOADS_ENABLED:
+                for name in UPLOAD_FIELDS:
+                    del self.fields[name]
         limit_demo_text(self)
 
     def clean(self):
@@ -352,14 +363,74 @@ class DocumentForm(forms.Form):
         help_text="Leave empty to use the file name.",
     )
     file = forms.FileField(
+        help_text="PDF, DOCX, JPG or PNG.",
         validators=[validate_document_file],
-        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.docx"}),
+        widget=forms.ClearableFileInput(attrs={"accept": DOCUMENT_ACCEPT}),
     )
 
     def save(self, owner):
         return create_document(
             owner, self.cleaned_data["kind"], self.cleaned_data["file"], self.cleaned_data["label"]
         )
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """One or more files; every one of them has to be valid."""
+
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        files = data if isinstance(data, (list, tuple)) else [data]
+        if not files:
+            files = [None]
+        cleaned = []
+        for upload in files:
+            try:
+                cleaned.append(super().clean(upload, initial))
+            except ValidationError as error:
+                # Say which file, unless there is only the one.
+                prefix = f"{upload.name}: " if upload and len(files) > 1 else ""
+                raise ValidationError([prefix + message for message in error.messages]) from None
+        return cleaned
+
+
+class ApplicationFilesForm(forms.Form):
+    """New files for an application. The page's script sends them one at a time."""
+
+    files = MultipleFileField(
+        label="Files",
+        validators=[validate_document_file],
+        widget=MultipleFileInput(attrs={"accept": DOCUMENT_ACCEPT}),
+    )
+    kind = forms.ChoiceField(label="Kind", choices=Document.Kind.choices)
+    label = forms.CharField(label="Name", max_length=200, required=False)
+
+    def save(self, owner):
+        files = self.cleaned_data["files"]
+        # A name is for one file; several keep their file names.
+        label = self.cleaned_data["label"] if len(files) == 1 else ""
+        return [create_document(owner, self.cleaned_data["kind"], f, label) for f in files]
+
+
+class AttachDocumentsForm(forms.Form):
+    """Documents picked from the library. Validate it inside a transaction."""
+
+    document = forms.ModelMultipleChoiceField(
+        queryset=Document.objects.none(),
+        error_messages={
+            "required": "Pick at least one document.",
+            "invalid_choice": "That document is no longer in your library. Reload the page.",
+        },
+    )
+
+    def __init__(self, *args, owner, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Locked, so a picked document cannot be deleted from the library meanwhile.
+        self.fields["document"].queryset = Document.objects.filter(owner=owner).select_for_update()
 
 
 class SnoozeForm(forms.Form):

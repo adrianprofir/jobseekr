@@ -261,7 +261,6 @@ def test_unrelated_edit_keeps_very_long_posting_copy(auth_client, application):
             "company_name": "Acme",
             "role_title": application.role_title,
             "status": application.status,
-            "cv": application.cv.pk,
             "posting_markdown": long_copy,
             "notes": "Only notes changed",
         },
@@ -286,7 +285,6 @@ def test_rich_paste_converts_html_on_save(auth_client, application):
             "company_name": "Acme",
             "role_title": application.role_title,
             "status": application.status,
-            "cv": application.cv.pk,
             "posting_markdown": "",
             "posting_paste_html": "<p><strong>Senior</strong> engineer</p>",
         },
@@ -303,7 +301,6 @@ def test_editing_the_ad_copy_is_recorded(auth_client, application):
         "company_name": "Acme",
         "role_title": application.role_title,
         "status": application.status,
-        "cv": application.cv.pk,
         "posting_markdown": "We are hiring.",
     }
     auth_client.post(reverse("application-edit", args=[application.pk]), data)

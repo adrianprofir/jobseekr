@@ -20,7 +20,7 @@ Only the latest release and the `main` branch receive security fixes.
 jobseekr is a single-purpose app that is designed to run on a trusted network: your own machine, a home or office LAN, or a private overlay network such as a tailnet or a VPN.
 
 - Every page requires a login, and there is no public sign-up. The administrator creates accounts.
-- Uploaded CVs and cover letters are stored outside the static files and are served only through a login-protected view. There is no public media URL.
+- Uploaded documents are stored outside the static files and are served only through a login-protected view. There is no public media URL.
 - The Compose stack publishes the app on `127.0.0.1` by default. The database is never published on a host port.
 - HTTPS is opt-in. If you serve the app over HTTPS, set `DJANGO_SECURE_COOKIES` and, behind a reverse proxy, the settings described in the README.
 - The app has not been hardened for exposure to the open internet. If you expose it anyway, put it behind a TLS-terminating reverse proxy, keep accounts limited to people you trust, and keep it updated.
@@ -41,7 +41,7 @@ A way around it is a vulnerability, for example:
 
 ### Document uploads and downloads
 
-Uploads are restricted to PDF and DOCX files and a maximum size, and are served only to logged-in users.
+Uploads are restricted to PDF, DOCX, JPG and PNG files and a maximum size, and are served only to logged-in users.
 Path traversal, serving a file without a login, or stored content that runs in a visitor's browser are all in scope.
 
 ### Authentication and sessions

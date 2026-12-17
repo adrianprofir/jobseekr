@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Upload document</h1>
-    {% if uploads_enabled %}<p class="subtitle">Upload a CV or cover letter now and pick it when you record an application.</p>{% endif %}
+    {% if uploads_enabled %}<p class="subtitle">Upload a CV, diploma or other file once and attach it to every application that needs it.</p>{% endif %}
   </div>
 </div>
 {% if not uploads_enabled %}
@@ -13,7 +13,7 @@
   <p><strong>Uploads are switched off {% if demo_mode %}in this demo{% else %}on this server{% endif %}.</strong></p>
   {% if demo_mode %}
   <p>This is a public demo, and a CV is personal data. So that nobody's real CV ends up on this server, the demo accepts no files.</p>
-  <p>The sample CVs and cover letter in your workspace are there to try everything else: pick them on an application, open them, or download them. On your own copy of jobseekr you upload the exact PDF or DOCX you sent, and every application keeps pointing at that file.</p>
+  <p>The sample CVs, cover letter and diploma in your workspace are there to try everything else: attach them to an application, open them, or download them. On your own copy of jobseekr you upload the exact files you sent, and every application keeps pointing at them.</p>
   {% else %}
   <p>The administrator has switched document uploads off. Documents already stored can still be opened and downloaded.</p>
   {% endif %}

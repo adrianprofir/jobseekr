@@ -1,4 +1,4 @@
-"""Uploaded CVs and cover letters must only ever reach the logged-in user."""
+"""Uploaded documents must only ever reach the logged-in user."""
 
 import pytest
 from django.conf import settings
@@ -78,7 +78,7 @@ def test_upload_rejects_disallowed_extension(auth_client):
         {"kind": "cv", "file": SimpleUploadedFile("cv.exe", b"MZ...")},
     )
     assert response.status_code == 200
-    assert "Upload a PDF or DOCX file." in response.content.decode()
+    assert "Upload a PDF, DOCX, JPG or PNG file." in response.content.decode()
     assert not Document.objects.exists()
 
 
@@ -108,7 +108,7 @@ def test_upload_and_list(auth_client, private_media):
 
     page = auth_client.get(reverse("document-list")).content.decode()
     assert "Main CV" in page
-    assert "Not sent yet" in page
+    assert "No application" in page
 
 
 def test_document_sent_with_an_application_cannot_be_deleted(auth_client, application, cv):
@@ -179,19 +179,18 @@ def test_document_delete_rollback_keeps_row_and_file(
     assert not callbacks
 
 
-@pytest.mark.parametrize("entry", ["library", "create", "edit"])
+@pytest.mark.parametrize("entry", ["library", "create", "files"])
 @pytest.mark.parametrize("kind", [Document.Kind.CV, Document.Kind.COVER_LETTER])
 def test_long_filename_uses_bounded_default_label(auth_client, application, entry, kind):
     filename = "x" * 201 + ".pdf"
     if entry == "library":
         url = reverse("document-upload")
         data = {"kind": kind, "file": make_pdf(filename)}
+    elif entry == "files":
+        url = reverse("application-files-upload", args=[application.pk])
+        data = {"kind": kind, "files": make_pdf(filename)}
     else:
-        url = (
-            reverse("application-create")
-            if entry == "create"
-            else reverse("application-edit", args=[application.pk])
-        )
+        url = reverse("application-create")
         data = {
             "company_name": application.company.name,
             "role_title": "Engineer",
