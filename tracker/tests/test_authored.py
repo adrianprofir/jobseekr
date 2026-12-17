@@ -4,7 +4,7 @@ import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import capture_on_commit_callbacks, override_settings
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -230,7 +230,9 @@ def test_demo_limits_tailored_copies(auth_client, application, base_doc):
     assert response.status_code == 403
 
 
-def test_replace_style_template_deletes_old_file(auth_client, user, settings, tmp_path):
+def test_replace_style_template_deletes_old_file(
+    auth_client, user, settings, tmp_path, django_capture_on_commit_callbacks
+):
     settings.MEDIA_ROOT = tmp_path
     upload1 = SimpleUploadedFile("style1.docx", DOCX, content_type="application/octet-stream")
     response = auth_client.post(reverse("authored-style"), {"file": upload1})
@@ -241,7 +243,7 @@ def test_replace_style_template_deletes_old_file(auth_client, user, settings, tm
     upload2 = SimpleUploadedFile(
         "style2.docx", DOCX + b"2", content_type="application/octet-stream"
     )
-    with capture_on_commit_callbacks(execute=True):
+    with django_capture_on_commit_callbacks(execute=True):
         auth_client.post(reverse("authored-style"), {"file": upload2})
     assert not default_storage.exists(first_path)
 
