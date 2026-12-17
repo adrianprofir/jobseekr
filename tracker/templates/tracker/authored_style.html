@@ -2,14 +2,55 @@
 {% block title %}Export style template{% endblock %}
 {% block content %}
 <p><a href="{% url 'authored-hub' %}">&larr; Written documents</a></p>
-<h1>Export style template</h1>
-<p>Upload your current CV as Word once. Exported Word and PDF documents will reuse its fonts, spacing and headings.</p>
-{% if existing %}
-<p>Current file: <strong>{{ existing.original_filename }}</strong></p>
+<div class="page-head">
+  <div>
+    <h1>Export style template</h1>
+    <p class="subtitle">Upload your current CV as Word once. Word and PDF exports then use its fonts, sizes, colours, spacing, margins, header and footer.</p>
+  </div>
+  <div class="actions">
+    <a role="button" class="secondary outline" href="{% url 'authored-style-preview' %}" target="_blank" rel="noopener">Preview sample PDF</a>
+  </div>
+</div>
+
+<article class="compact-article">
+  <header><strong>Word file</strong></header>
+  {% if existing %}
+  <p>Current file: <strong>{{ existing.original_filename }}</strong></p>
+  {% else %}
+  <p class="muted">No file uploaded. Exports use the built-in style.</p>
+  {% endif %}
+  {% if template_error %}<p><small class="error">{{ template_error }}</small></p>{% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% include "tracker/includes/field.html" with field=form.file %}
+    <div class="actions">
+      <button type="submit"{% if existing %} class="secondary outline"{% endif %}>{% if existing %}Replace file{% else %}Upload{% endif %}</button>
+    </div>
+  </form>
+</article>
+
+{% if map_form %}
+<article class="compact-article">
+  <header><strong>Styles found in your file</strong></header>
+  <p class="muted">Each part of your document uses the style chosen here. {% if existing.style_map %}You adjusted these choices.{% else %}These were picked automatically; change any that look wrong.{% endif %}</p>
+  <form method="post" action="{% url 'authored-style-map' %}" class="style-map">
+    {% csrf_token %}
+    {% for field in map_form %}
+    <div class="style-map-row">
+      <label for="{{ field.id_for_label }}">{{ field.label }} <small class="muted">{{ field.help_text }}</small></label>
+      <div>
+        {{ field }}
+        {% if field.errors %}<small class="error">{{ field.errors.0 }}</small>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="actions">
+      <button type="submit">Save choices</button>
+      {% if existing.style_map %}<button type="submit" name="reset" value="1" class="secondary outline">Use automatic choices</button>{% endif %}
+    </div>
+  </form>
+</article>
 {% endif %}
-<form method="post" enctype="multipart/form-data">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit">Save template</button>
-</form>
+
+{% include "tracker/includes/markdown_conventions.html" %}
 {% endblock %}

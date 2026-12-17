@@ -2,6 +2,8 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from .authored_reference import effective_roles
+from .authored_styles import TemplateError, TemplateLooks, read_template
 from .forms import limit_demo_text, validate_document_file
 from .models import AuthoredDocument
 
@@ -74,6 +76,48 @@ class MarkSentForm(forms.Form):
 
 class ExportStyleTemplateForm(forms.Form):
     file = forms.FileField(
+        label="Word file (.docx)",
         validators=[validate_document_file],
-        widget=forms.ClearableFileInput(attrs={"accept": ".docx"}),
+        widget=forms.FileInput(attrs={"accept": ".docx"}),
     )
+
+    def clean_file(self):
+        upload = self.cleaned_data["file"]
+        if not upload.name.lower().endswith(".docx"):
+            raise ValidationError("Upload a Word (.docx) file.")
+        try:
+            read_template(upload)
+        except TemplateError as exc:
+            raise ValidationError(str(exc)) from exc
+        upload.seek(0)
+        return upload
+
+
+class StyleMapForm(forms.Form):
+    """Which look of the uploaded Word file each part of a document gets."""
+
+    PARTS = {
+        "title": ("Name", "# Name"),
+        "headline": ("Headline", "The first line under the name"),
+        "contact": ("Contact details", "The next lines under the name"),
+        "section": ("Section heading", "## Section"),
+        "role": ("Role title", "### Role"),
+        "company": ("Company and dates", "The line under a role, a bold line, or ####"),
+        "body": ("Body text", "Plain text"),
+        "list": ("List items", "- item"),
+    }
+
+    def __init__(self, *args, template: TemplateLooks, style_map: dict[str, str], **kwargs):
+        super().__init__(*args, **kwargs)
+        roles = effective_roles(template, style_map)
+        looks = [(look.key, look.label) for look in template.looks]
+        for role, (label, markdown) in self.PARTS.items():
+            # Everything else can be derived from the body text.
+            derived = [] if role == "body" else [("", "Not in this file - derive it from the text")]
+            self.fields[role] = forms.ChoiceField(
+                label=label,
+                help_text=markdown,
+                choices=[*derived, *looks],
+                initial=roles[role],
+                required=role == "body",
+            )

@@ -121,7 +121,7 @@ def style_template_upload_to(instance, filename):
 
 
 class ExportStyleTemplate(models.Model):
-    """Optional Word reference document for Markdown exports (pandoc --reference-doc)."""
+    """Optional Word file whose look is used for Markdown exports."""
 
     owner = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -130,6 +130,11 @@ class ExportStyleTemplate(models.Model):
     )
     file = models.FileField(upload_to=style_template_upload_to)
     original_filename = models.CharField(max_length=255)
+    style_map = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="The look the user picked per CV part. Empty parts use the automatic guess.",
+    )
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

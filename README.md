@@ -20,7 +20,7 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
   The Documents page shows which applications each file went to.
 - **Written documents.** Maintain base CVs, cover letters and other Markdown documents in jobseekr, with a side-by-side editor and live preview.
   From an application, copy a base document and tailor it there; compare each copy to its base in a git-style diff.
-  Export any document to Word or PDF (optionally using your own Word file as a style template).
+  Export any document to Word or PDF, in a built-in CV style or in [the look of your own Word CV](#written-documents-from-markdown-to-word-and-pdf).
   When you explicitly mark a tailored document as sent and pick Word or PDF, jobseekr freezes that exact exported file and keeps the usual immutable upload record.
   The frozen file is attached to the application as its CV or cover letter; if one is already attached, jobseekr asks before replacing it.
 - **Private files.** Uploads are stored outside the static files and are only served through a login-protected view.
@@ -388,6 +388,39 @@ It is meant for a dedicated demo deployment with its own database, never for an 
 
 The Django admin lists the sandboxes read-only, and `/admin/` and `/login/` still work for the operator's own account.
 
+## Written documents: from Markdown to Word and PDF
+
+Exports turn plain Markdown into a CV or a cover letter.
+These conventions decide which part gets which style; the editor shows the same list under "How Markdown becomes a CV or letter".
+
+| You write | It becomes |
+| --- | --- |
+| `# Jane Example` | Your name. |
+| The first line under the name | Headline. |
+| The next lines, with an e-mail address, a phone number or a link | Contact details. |
+| `## Experience` | Section heading. |
+| `### Data Analyst` | Role title. |
+| A short line under the role, a line in bold, or `####` | Company and dates. |
+| `**Languages:** Danish, English` | Text with a highlighted label. |
+| `- item` | Compact bullet. |
+
+A document that uses `#` for its sections as well works too: its levels then shift by one.
+`---` next to a heading is left out, because headings already separate the sections.
+A document without sections is laid out as a letter, with more space between paragraphs.
+
+**The built-in style** is a compact A4 CV: a navy name, uppercase section headings with a thin rule, and 9.5 pt text.
+Change it in `scripts/build_default_reference.py` and run that script to rebuild the file.
+
+**Your own style.** Upload your CV as a Word file under Written > Export style.
+jobseekr compares what the paragraphs in it look like, so it also works for CVs with their own style names or with text formatted by hand, and picks a style for each part of the document.
+The page lists those choices so you can change them, and "Preview sample PDF" shows the result with a fictional CV.
+Page size, margins, header and footer are taken over as well, so check that the footer of the file suits every document.
+Pictures, columns and text boxes in the body are not.
+
+**Fonts.** The Word export keeps the fonts of the template.
+Word's own fonts cannot be shipped in the image, so the PDF export uses the closest open font: Carlito for Calibri and Caladea for Cambria (both have the same widths as the original), Liberation for Arial and Times New Roman, and Source Sans 3 for Aptos.
+Source Sans 3 lines are slightly taller than Aptos lines, so a PDF can run a few lines longer than the same file in Word.
+
 ## Configuration reference
 
 All settings come from environment variables; see `.env.example` for defaults and comments.
@@ -449,17 +482,20 @@ All settings come from environment variables; see `.env.example` for defaults an
 | `tracker/capture/` | Link capture: the guarded page fetcher, the job posting extractor and the demo's sample postings. |
 | `tracker/summary.py`, `tracker/reminders.py` | The weekly summary and the follow-up reminder lists. |
 | `tracker/capture/postings/` | Synthetic job posting pages: the capture tests run against them, and the demo serves some as sample links. |
+| `tracker/authored_*.py` | Written documents: views and forms, the Markdown structure (`authored_structure.py`), reading a Word template (`authored_styles.py`) and the export itself. |
 | `templates/` | Site-wide base and login templates. |
 | `static/` | Site CSS and vendored Pico CSS. |
 | `demo/` | The public demo: the Try page, sandboxes with their limits and expiry, the seed bundle and its PDF writer, `expire_sandboxes`. |
 | `docker/entrypoint.sh` | Applies migrations, then starts gunicorn. |
 | `docker/scheduler.sh` | The demo's housekeeping loop run by the `scheduler` service. |
-| `compose.yaml`, `Dockerfile` | The Docker Compose deployment (`pandoc` and LibreOffice for written-document export add on the order of 450 MB to the image). |
+| `compose.yaml`, `Dockerfile` | The Docker Compose deployment (`pandoc` and LibreOffice for written-document export add on the order of 450 MB to the image, and the fonts about 11 MB). |
+| `docker/fonts.conf` | Which open font stands in for which Word font in PDF exports. |
 | `deploy/` | Optional Compose overrides, such as the Tailscale relay. |
 | `deploy/demo/` | A self-contained public-demo stack with its smoke test. |
 | `docs/demo.md` | Running the public demo behind a proxy or tunnel. |
 | `docs/screenshots/` | The README screenshots, taken from a demo sandbox. |
 | `docs/deploy-home-server.md` | A worked home-server deployment. |
+| `scripts/build_default_reference.py` | Builds `tracker/data/default-reference.docx`, the built-in export style. |
 | `scripts/backup.sh`, `scripts/restore.sh` | Backup and restore of the database and documents. |
 
 ## Contributing
