@@ -216,8 +216,13 @@ def test_object_urls_answer_404_for_another_accounts_objects(
 
 
 @pytest.mark.parametrize("route", sorted(OBJECT_KINDS))
-def test_object_urls_work_for_your_own_objects(auth_client, mine, route):
+def test_object_urls_work_for_your_own_objects(auth_client, mine, route, monkeypatch):
     """The positive control: the same requests do reach your own objects."""
+    if route == "authored-export":
+        monkeypatch.setattr(
+            "tracker.authored_export.export_markdown_to_docx",
+            lambda markdown, owner: b"PK\x03\x04mock",
+        )
     url = object_url(route, mine)
     response = auth_client.post(url, VALID_POST)
     if response.status_code == 405:

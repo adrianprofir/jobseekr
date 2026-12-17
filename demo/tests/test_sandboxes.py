@@ -16,8 +16,8 @@ from django.utils import timezone
 
 from demo import sandboxes, seed
 from demo.models import Sandbox
-from tracker.models import Application, Company, Document
-from tracker.tests.test_tenancy import OBJECT_KINDS, VALID_POST
+from tracker.models import Application, AuthoredDocument, Company, Document
+from tracker.tests.test_tenancy import OBJECT_KINDS, VALID_POST, object_url
 
 pytestmark = pytest.mark.django_db
 
@@ -213,18 +213,30 @@ def test_sandboxes_cannot_see_each_other(demo_mode):
         "application": Application.objects.filter(owner=theirs.user),
         "company": Company.objects.filter(owner=theirs.user),
         "document": Document.objects.filter(owner=theirs.user),
+        "authored_base": AuthoredDocument.objects.filter(
+            owner=theirs.user, application__isnull=True
+        ),
+        "authored_tailored": AuthoredDocument.objects.filter(
+            owner=theirs.user, application__isnull=False
+        ),
     }
     before = {
         kind: sorted(queryset.values_list("pk", "updated_at" if kind != "document" else "label"))
         for kind, queryset in objects.items()
     }
+    theirs_data = {
+        "application": objects["application"].first(),
+        "company": objects["company"].first(),
+        "document": objects["document"].first(),
+        "authored_base": objects["authored_base"].first(),
+        "authored_tailored": objects["authored_tailored"].first(),
+    }
 
-    for route, kind in OBJECT_KINDS.items():
-        for pk in objects[kind].values_list("pk", flat=True):
-            url = reverse(route, args=[pk])
-            # 405 is a GET-only or POST-only URL, which never reaches the object.
-            assert visitor.get(url).status_code in (404, 405), url
-            assert visitor.post(url, VALID_POST).status_code in (404, 405), url
+    for route in OBJECT_KINDS:
+        url = object_url(route, theirs_data)
+        # 405 is a GET-only or POST-only URL, which never reaches the object.
+        assert visitor.get(url).status_code in (404, 405), url
+        assert visitor.post(url, VALID_POST).status_code in (404, 405), url
 
     page = visitor.get("/").content.decode()
     for pk in objects["application"].values_list("pk", flat=True):
