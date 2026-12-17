@@ -1023,13 +1023,56 @@ a.danger-link {
   min-width: 54rem;
 }
 
-.doc-table th:nth-child(1) { width: 40%; }
+.doc-table th:nth-child(1) { width: 36%; }
 .doc-table th:nth-child(2) { width: 9rem; }
 .doc-table th:nth-child(3) { width: auto; }
 .doc-table th:nth-child(4) { width: 12rem; }
 
 .doc-table td {
   overflow-wrap: anywhere;
+}
+
+.plain-links,
+.plain-links li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* On a phone each document is a block, so what it is attached to is in view. */
+@media (max-width: 640px) {
+  .library-table {
+    min-width: 0;
+  }
+
+  .library-table thead {
+    display: none;
+  }
+
+  .library-table,
+  .library-table tbody,
+  .library-table tr,
+  .library-table td {
+    display: block;
+  }
+
+  .library-table tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+  }
+
+  .library-table.striped tbody tr:nth-child(n) td {
+    padding: 0.15rem 0;
+    border: 0;
+    background: none;
+  }
+
+  .library-table td[data-label]::before {
+    content: attr(data-label) " ";
+    vertical-align: baseline;
+    color: var(--pico-muted-color);
+    font-size: 0.85rem;
+  }
 }
 
 /* Written Markdown editor */
@@ -1244,12 +1287,15 @@ a.danger-link {
   list-style: none;
 }
 
+/* The name shares its line with the actions; the facts below have the full width. */
+.files {
+  container-type: inline-size;
+}
+
 .file-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.35rem 1rem;
+  display: grid;
+  grid-template: "name actions" auto "facts facts" auto / minmax(0, 1fr) auto;
+  gap: 0.3rem 1rem;
   padding: 0.65rem 0;
   border-top: 1px solid var(--pico-muted-border-color);
 }
@@ -1259,34 +1305,43 @@ a.danger-link {
   padding-top: 0;
 }
 
-.file-meta {
-  flex: 1 1 16rem;
-  min-width: 0;
+.file-name {
+  grid-area: name;
+  justify-self: start;
+  font-weight: 600;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.file-meta > a {
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.file-meta > a:hover {
+.file-name:hover {
   text-decoration: underline;
 }
 
-.file-meta small {
+/* Wraps between the facts, never inside one; only a very long file name is cut short. */
+.file-facts {
+  grid-area: facts;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.9rem;
   color: var(--pico-muted-color);
+  font-size: 0.85rem;
+}
+
+.file-facts > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-kind {
-  display: inline-block;
-  margin-right: 0.35rem;
   padding: 0 0.4rem;
   border-radius: 0.25rem;
   background: var(--pico-muted-border-color);
+  color: var(--pico-color);
   font-size: 0.75rem;
   line-height: 1.6;
-  white-space: nowrap;
 }
 
 .file-kind-sent {
@@ -1297,6 +1352,7 @@ a.danger-link {
 }
 
 .file-actions {
+  grid-area: actions;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.9rem;
@@ -1502,9 +1558,16 @@ button.link-button:focus-visible {
     font-size: 1rem;
   }
 
-  /* Room for a thumb. */
+}
+
+/* A narrow section: the actions get their own line, with room for a thumb. */
+@container (max-width: 34rem) {
+  .file-row {
+    grid-template: "name" auto "facts" auto "actions" auto / minmax(0, 1fr);
+  }
+
   .file-actions {
-    gap: 0 1.25rem;
+    gap: 0 1rem;
   }
 
   .file-actions a,

@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from tracker.models import Application, ApplicationEvent, Attachment, AuthoredDocument, Document
 
-from .conftest import PDF_BYTES, make_docx, make_pdf
+from .conftest import PDF_BYTES, make_docx, make_pdf, other_pdf
 
 pytestmark = pytest.mark.django_db
 
@@ -17,7 +17,7 @@ Kind = Document.Kind
 
 
 def add_document(owner, kind, label):
-    upload = make_pdf(f"{label}.pdf")
+    upload = other_pdf(f"{label}.pdf")
     return Document.objects.create(
         owner=owner,
         kind=kind,
@@ -57,7 +57,7 @@ def as_script(client, path, data=None):
 def test_upload_several_files_at_once(auth_client, application, private_media):
     response = auth_client.post(
         url("files-upload", application),
-        {"kind": Kind.DIPLOMA, "files": [make_pdf("BSc.pdf"), make_docx("MSc.docx")]},
+        {"kind": Kind.DIPLOMA, "files": [other_pdf("BSc.pdf"), make_docx("MSc.docx")]},
     )
 
     assert response.status_code == 302
@@ -72,7 +72,7 @@ def test_uploading_from_the_page_returns_the_updated_parts(auth_client, applicat
     response = as_script(
         auth_client,
         url("files-upload", application),
-        {"kind": Kind.TRANSCRIPT, "label": "Grades 2019", "files": make_pdf("scan.pdf")},
+        {"kind": Kind.TRANSCRIPT, "label": "Grades 2019", "files": other_pdf("scan.pdf")},
     )
 
     data = response.json()
@@ -86,7 +86,8 @@ def test_uploading_from_the_page_returns_the_updated_parts(auth_client, applicat
 def test_first_cv_and_letter_become_the_ones_sent(auth_client, empty_application):
     for kind in (Kind.COVER_LETTER, Kind.CV):
         auth_client.post(
-            url("files-upload", empty_application), {"kind": kind, "files": make_pdf(f"{kind}.pdf")}
+            url("files-upload", empty_application),
+            {"kind": kind, "files": other_pdf(f"{kind}.pdf")},
         )
 
     empty_application.refresh_from_db()
@@ -98,7 +99,7 @@ def test_first_cv_and_letter_become_the_ones_sent(auth_client, empty_application
 
 def test_second_cv_is_added_next_to_the_one_sent(auth_client, application, cv):
     auth_client.post(
-        url("files-upload", application), {"kind": Kind.CV, "files": make_pdf("Final CV.pdf")}
+        url("files-upload", application), {"kind": Kind.CV, "files": other_pdf("Final CV.pdf")}
     )
 
     application.refresh_from_db()
@@ -179,6 +180,170 @@ def test_upload_without_a_file_or_a_known_kind_is_refused(auth_client, applicati
     path = url("files-upload", application)
     assert as_script(auth_client, path, {"kind": Kind.OTHER}).status_code == 400
     assert as_script(auth_client, path, {"kind": "x", "files": make_pdf()}).status_code == 400
+
+
+# The same file again
+
+
+def test_uploading_a_library_file_again_attaches_the_one_there(
+    auth_client, application, empty_application, cv, private_media
+):
+    stored = sorted(private_media.rglob("*"))
+
+    response = as_script(
+        auth_client,
+        url("files-upload", empty_application),
+        {"kind": Kind.CV, "label": "Another name", "files": make_pdf("renamed.pdf")},
+    )
+
+    assert response.json()["message"] == (
+        'Already in your documents as "CV backend" (CV) - attached it.'
+    )
+    assert response.json()["reused"] is True
+    assert Document.objects.get() == cv
+    assert sorted(private_media.rglob("*")) == stored
+    empty_application.refresh_from_db()
+    assert empty_application.cv == cv
+
+
+def test_uploading_an_attached_file_again_changes_nothing(auth_client, application, cv):
+    response = as_script(
+        auth_client, url("files-upload", application), {"kind": Kind.OTHER, "files": make_pdf()}
+    )
+
+    assert response.json()["message"] == (
+        'Already attached to this application as "CV backend" (CV).'
+    )
+    assert response.json()["count"] == 1
+    assert Document.objects.get() == cv
+    assert not application.events.exists()
+
+
+def test_the_same_file_twice_in_one_upload_is_stored_once(auth_client, application):
+    page = auth_client.post(
+        url("files-upload", application),
+        {"kind": Kind.DIPLOMA, "files": [other_pdf("a.pdf"), other_pdf("a.pdf")]},
+        follow=True,
+    ).content.decode()
+
+    assert labels(application) == ["CV backend", "a"]
+    assert "Attached a." in page
+    assert "Already" not in page
+
+
+def test_new_and_known_files_together_are_told_apart(auth_client, empty_application, cv):
+    response = as_script(
+        auth_client,
+        url("files-upload", empty_application),
+        {"kind": Kind.CV, "files": [other_pdf("new.pdf"), make_pdf()]},
+    )
+
+    assert response.json()["message"] == (
+        'Attached new. Already in your documents as "CV backend" (CV) - attached it.'
+    )
+
+
+def test_of_two_old_copies_the_attached_one_is_recognised(auth_client, application, user, cv):
+    """Copies from before duplicates were detected do not get attached next to each other."""
+    copy = Document.objects.create(
+        owner=user,
+        kind=Kind.CV,
+        label="Copy",
+        file=make_pdf(),
+        original_filename="cv.pdf",
+        size=cv.size,
+    )
+    application.cv = copy
+    application.save()
+
+    auth_client.post(url("files-upload", application), {"kind": Kind.CV, "files": make_pdf()})
+
+    assert labels(application) == ["Copy"]
+
+
+def test_same_size_but_different_content_is_another_document(auth_client, application, cv):
+    changed = PDF_BYTES.replace(b"1.7", b"1.4")
+    assert len(changed) == len(PDF_BYTES)
+
+    auth_client.post(
+        url("files-upload", application), {"kind": Kind.CV, "files": make_pdf("v2.pdf", changed)}
+    )
+
+    assert labels(application) == ["CV backend", "v2"]
+
+
+def test_another_accounts_identical_file_is_not_reused_or_mentioned(
+    auth_client, empty_application, django_user_model
+):
+    stranger = django_user_model.objects.create_user(username="stranger", password="x")
+    theirs = add_document(stranger, Kind.CV, "Shared")
+
+    response = as_script(
+        auth_client,
+        url("files-upload", empty_application),
+        {"kind": Kind.CV, "files": other_pdf("Shared.pdf")},
+    )
+
+    assert response.json()["message"] == "Attached Shared."
+    empty_application.refresh_from_db()
+    assert empty_application.cv != theirs
+    assert empty_application.cv.owner == empty_application.owner
+
+
+def test_a_library_file_missing_from_storage_does_not_block_uploading_it_again(
+    auth_client, empty_application, cv
+):
+    cv.file.storage.delete(cv.file.name)
+
+    auth_client.post(url("files-upload", empty_application), {"kind": Kind.CV, "files": make_pdf()})
+
+    assert Document.objects.count() == 2
+    assert labels(empty_application) == ["cv"]
+
+
+def test_the_documents_page_keeps_one_copy(auth_client, cv):
+    page = auth_client.post(
+        reverse("document-upload"), {"kind": Kind.OTHER, "file": make_pdf()}, follow=True
+    ).content.decode()
+
+    assert Document.objects.get() == cv
+    assert "Already in your documents as" in page
+    assert "Nothing was added." in page
+
+
+@pytest.mark.parametrize("stored_as", [Kind.CV, Kind.OTHER])
+def test_a_new_application_reuses_the_library_file(auth_client, user, stored_as):
+    stored = add_document(user, stored_as, "My CV")
+
+    page = auth_client.post(
+        reverse("application-create"),
+        {
+            "company_name": "Initech",
+            "role_title": "Developer",
+            "status": "applied",
+            "new_cv": other_pdf("My CV.pdf"),
+        },
+        follow=True,
+    ).content.decode()
+
+    application = Application.objects.get()
+    assert Document.objects.get() == stored
+    assert application.files() == [stored]
+    # Filed as something else, it is attached but not recorded as the CV sent.
+    assert application.cv == (stored if stored_as == Kind.CV else None)
+    assert "Already in your documents as" in page
+
+
+def test_the_documents_page_tells_roles_at_one_company_apart(
+    auth_client, application, empty_application, diploma
+):
+    for target in (application, empty_application):
+        target.attach_files([diploma])
+
+    page = auth_client.get(reverse("document-list")).content.decode()
+
+    assert ">Acme - Backend Engineer</a>" in page
+    assert ">Acme - Tester</a>" in page
 
 
 # Attaching from the library

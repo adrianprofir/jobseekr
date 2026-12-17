@@ -76,22 +76,41 @@ def _names(documents):
     return documents[0].label if len(documents) == 1 else f"{len(documents)} files"
 
 
+def reused_note(document, attached=True):
+    """What to say about an upload that was in the library already."""
+    name = f'"{document.label}" ({document.get_kind_display()})'
+    if attached:
+        return f"Already in your documents as {name} - attached it."
+    return f"Already attached to this application as {name}."
+
+
 @require_POST
+@transaction.atomic
 def application_files_upload(request, pk):
-    application = _application(request, pk)
+    # Locked, so the same file sent twice at once still becomes one document.
+    application = get_object_or_404(
+        Application.objects.filter(owner=request.user).select_for_update(), pk=pk
+    )
     if not settings.DOCUMENT_UPLOADS_ENABLED:
         return _refused(request, application, "Uploads are switched off.", status=403)
     form = ApplicationFilesForm(request.POST, request.FILES)
     if not form.is_valid():
         errors = [error for field_errors in form.errors.values() for error in field_errors]
         return _refused(request, application, " ".join(errors))
-    with transaction.atomic():
-        documents = form.save(owner=request.user)
-        application.attach_files(documents)
+    saved = form.save(application)
+    added = application.attach_files([document for document, _ in saved])
+    new = [document for document, created in saved if created]
+    # Once each, also when one file was chosen twice.
+    reused = list(dict.fromkeys(d for d, created in saved if not created and d not in new))
     logger.info(
-        "Application %s files uploaded: %s", application.pk, [document.pk for document in documents]
+        "Application %s files uploaded: %s new, %s already in the library",
+        application.pk,
+        [document.pk for document in new],
+        [document.pk for document in reused],
     )
-    return _done(request, application, f"Attached {_names(documents)}.")
+    notes = [reused_note(document, attached=document in added) for document in reused]
+    summary = [f"Attached {_names(new)}."] if new else []
+    return _done(request, application, " ".join(summary + notes), reused=bool(notes))
 
 
 @require_POST

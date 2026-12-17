@@ -1,3 +1,5 @@
+import hashlib
+import logging
 from pathlib import Path
 
 from django import forms
@@ -19,6 +21,8 @@ from .models import (
     normalize_company_name,
 )
 from .posting_body import normalize_markdown, paste_html_to_markdown, plain_from_markdown
+
+logger = logging.getLogger(__name__)
 
 # Allowed document types and the leading bytes every genuine file of that type
 # starts with. DOCX files are ZIP archives.
@@ -77,6 +81,46 @@ def create_document(owner, kind, upload, label=""):
         original_filename=original_filename,
         size=upload.size,
     )
+
+
+def _digest(file):
+    digest = hashlib.sha256()
+    for chunk in file.chunks():
+        digest.update(chunk)
+    return digest.digest()
+
+
+def identical_documents(owner, upload):
+    """The owner's documents with exactly the content of `upload`, oldest first.
+
+    Only files of the same size are read, so this needs no stored checksum.
+    """
+    candidates = Document.objects.filter(owner=owner, size=upload.size).order_by("uploaded_at")
+    if not candidates:
+        return []
+    wanted = _digest(upload)
+    found = []
+    for document in candidates:
+        try:
+            with document.file.open("rb"):
+                if _digest(document.file) == wanted:
+                    found.append(document)
+        except FileNotFoundError:
+            logger.error(
+                "Document %s file missing from storage: %s", document.pk, document.file.name
+            )
+    return found
+
+
+def add_to_library(owner, kind, upload, label="", prefer=()):
+    """The document for an uploaded file, and whether it is new.
+
+    A file that is already in the library is reused with the kind and name it has
+    there. Of several copies, one in `prefer` is taken over the others.
+    """
+    if same := identical_documents(owner, upload):
+        return next((document for document in same if document in prefer), same[0]), False
+    return create_document(owner, kind, upload, label), True
 
 
 def document_choice_label(document):
@@ -287,17 +331,18 @@ class ApplicationForm(forms.ModelForm):
         if posting_touched:
             saved = bool(application.posting_markdown)
             application.posting_text_saved_at = timezone.now() if saved else None
-        if upload := self.cleaned_data.get("new_cv"):
-            application.cv = create_document(
-                self.owner, Document.Kind.CV, upload, self.cleaned_data.get("new_cv_label", "")
-            )
-        if upload := self.cleaned_data.get("new_cover_letter"):
-            application.cover_letter = create_document(
-                self.owner,
-                Document.Kind.COVER_LETTER,
-                upload,
-                self.cleaned_data.get("new_cover_letter_label", ""),
-            )
+        # Uploads that turned out to be in the library already, for the view to report.
+        self.reused = []
+        for kind in SENT_KINDS:
+            if upload := self.cleaned_data.get(f"new_{kind}"):
+                label = self.cleaned_data.get(f"new_{kind}_label", "")
+                document, created = add_to_library(self.owner, kind, upload, label)
+                if not created:
+                    self.reused.append(document)
+                # One filed as another kind cannot be the CV or letter sent. The view
+                # attaches it as what it is.
+                if document.kind == kind:
+                    setattr(application, kind, document)
         if commit:
             application.save()
         return application
@@ -369,7 +414,8 @@ class DocumentForm(forms.Form):
     )
 
     def save(self, owner):
-        return create_document(
+        """The document, and whether it is new: see `add_to_library`."""
+        return add_to_library(
             owner, self.cleaned_data["kind"], self.cleaned_data["file"], self.cleaned_data["label"]
         )
 
@@ -409,11 +455,18 @@ class ApplicationFilesForm(forms.Form):
     kind = forms.ChoiceField(label="Kind", choices=Document.Kind.choices)
     label = forms.CharField(label="Name", max_length=200, required=False)
 
-    def save(self, owner):
+    def save(self, application):
+        """Each file's document with whether it is new: see `add_to_library`."""
         files = self.cleaned_data["files"]
         # A name is for one file; several keep their file names.
         label = self.cleaned_data["label"] if len(files) == 1 else ""
-        return [create_document(owner, self.cleaned_data["kind"], f, label) for f in files]
+        attached = application.files()
+        return [
+            add_to_library(
+                application.owner, self.cleaned_data["kind"], upload, label, prefer=attached
+            )
+            for upload in files
+        ]
 
 
 class AttachDocumentsForm(forms.Form):

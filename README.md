@@ -18,6 +18,7 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 - **Files on every application.** Attach the final CV, cover letter, diploma, transcript, reference letters, portfolio or any other file to an application: PDF, DOCX, JPG or PNG, as many as you need.
   Drop several files on the application page at once, check the kind and name suggested for each, and follow the upload without the page reloading.
   Files you uploaded before can be picked from your documents, so a diploma is uploaded once and reused.
+  Uploading the same file again attaches the one you already have instead of storing a second copy.
   One CV and one cover letter are marked as the ones you sent, and you can switch to another attached version.
   Removing a file only takes it off that application, and the history records every change.
 - **Documents.** Every uploaded file is kept in one library, grouped by kind.

@@ -246,6 +246,7 @@
     setSending(true);
     say("");
     const attached = [];
+    const notes = [];
     let cancelled = false;
     for (const item of items) {
       item.note.textContent = "";
@@ -268,7 +269,8 @@
       item.progress.hidden = true;
       if (data.ok) {
         show(data);
-        attached.push(data.message);
+        // A file that was in the library already gets its own sentence.
+        (data.reused ? notes : attached).push(data.message);
         queue = queue.filter((other) => other !== item);
         item.row.remove();
       } else {
@@ -286,11 +288,12 @@
     }
     setSending(false);
     refreshQueue();
-    const failed = items.length - attached.length;
-    const done = attached.length === 1 ? attached[0] : `Attached ${attached.length} files.`;
-    if (cancelled) say(attached.length ? `${done} The rest was cancelled.` : "Upload cancelled.");
+    const failed = items.length - attached.length - notes.length;
+    if (attached.length > 1) attached.splice(0, attached.length, `Attached ${attached.length} files.`);
+    const done = [...attached, ...notes].join(" ");
+    if (cancelled) say(done ? `${done} The rest was cancelled.` : "Upload cancelled.");
     else if (!failed) say(done);
-    else if (!attached.length) say(failed === 1 ? "The file was not uploaded." : `${failed} files were not uploaded.`, { error: true });
+    else if (!done) say(failed === 1 ? "The file was not uploaded." : `${failed} files were not uploaded.`, { error: true });
     else say(`${done} ${failed} not uploaded, see below.`, { error: true });
     goToStatus();
   }

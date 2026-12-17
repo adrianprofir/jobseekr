@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from tracker.models import Application, Document
 
-from .conftest import PDF_BYTES, make_docx, make_pdf
+from .conftest import PDF_BYTES, make_docx, make_pdf, other_pdf
 
 pytestmark = pytest.mark.django_db
 
@@ -185,17 +185,17 @@ def test_long_filename_uses_bounded_default_label(auth_client, application, entr
     filename = "x" * 201 + ".pdf"
     if entry == "library":
         url = reverse("document-upload")
-        data = {"kind": kind, "file": make_pdf(filename)}
+        data = {"kind": kind, "file": other_pdf(filename)}
     elif entry == "files":
         url = reverse("application-files-upload", args=[application.pk])
-        data = {"kind": kind, "files": make_pdf(filename)}
+        data = {"kind": kind, "files": other_pdf(filename)}
     else:
         url = reverse("application-create")
         data = {
             "company_name": application.company.name,
             "role_title": "Engineer",
             "status": "applied",
-            f"new_{kind}": make_pdf(filename),
+            f"new_{kind}": other_pdf(filename),
         }
     response = auth_client.post(url, data)
     assert response.status_code == 302
@@ -203,7 +203,7 @@ def test_long_filename_uses_bounded_default_label(auth_client, application, entr
     assert document.label == "x" * 200
     assert document.kind == kind
     response = auth_client.get(reverse("document-download", args=[document.pk]))
-    assert b"".join(response.streaming_content) == PDF_BYTES
+    assert b"".join(response.streaming_content).startswith(PDF_BYTES)
     response.close()
 
 

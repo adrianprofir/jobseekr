@@ -20,7 +20,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .capture import board_name, capture_posting
 from .capture.samples import find_sample
-from .file_views import files_context
+from .file_views import files_context, reused_note
 from .forms import (
     ApplicationForm,
     CompanyForm,
@@ -295,8 +295,12 @@ def application_create(request):
                 to_status=application.status,
                 message=f"Added as {application.get_status_display().lower()}.",
             )
+            # The ones that are the CV or letter sent are attached already.
+            application.attach_files(form.reused)
             logger.info("Application %s created: %s", application.pk, application)
             messages.success(request, f"Saved {application}.")
+            for document in dict.fromkeys(form.reused):
+                messages.info(request, reused_note(document))
             return redirect(application)
     elif url := request.GET.get("url", "").strip():
         form, capture = _capture_form(request.user, url, initial)
@@ -610,9 +614,17 @@ def document_upload(request):
         initial={"kind": request.GET.get("kind", Document.Kind.CV)},
     )
     if request.method == "POST" and form.is_valid():
-        document = form.save(owner=request.user)
-        logger.info("Document %s uploaded: %s", document.pk, document.original_filename)
-        messages.success(request, f"Uploaded {document.label}.")
+        document, created = form.save(owner=request.user)
+        if created:
+            logger.info("Document %s uploaded: %s", document.pk, document.original_filename)
+            messages.success(request, f"Uploaded {document.label}.")
+        else:
+            logger.info("Document %s uploaded again, kept as it was", document.pk)
+            messages.info(
+                request,
+                f'Already in your documents as "{document.label}" '
+                f"({document.get_kind_display()}). Nothing was added.",
+            )
         return redirect("document-list")
     return render(request, "tracker/document_form.html", {"form": form})
 

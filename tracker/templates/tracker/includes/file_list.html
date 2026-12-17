@@ -2,12 +2,12 @@
 <ul class="file-list">
   {% for document, sent in files %}
   <li class="file-row">
-    <div class="file-meta">
-      <a href="{{ document.get_absolute_url }}"{% if document.is_viewable %} target="_blank" rel="noopener"{% endif %}>{{ document.label }}</a>
-      <div>
+    <a class="file-name" href="{{ document.get_absolute_url }}"{% if document.is_viewable %} target="_blank" rel="noopener"{% endif %}>{{ document.label }}</a>
+    <div class="file-facts">
       <span class="file-kind{% if sent %} file-kind-sent{% endif %}">{{ document.get_kind_display }}{% if sent %} {% if application.status == "wishlist" %}to send{% else %}sent{% endif %}{% endif %}</span>
-      <small><span class="nowrap">{{ document.size|filesizeformat }} · {{ document.uploaded_at|date:"j M Y" }} ·</span> {{ document.original_filename }}</small>
-      </div>
+      <span title="{{ document.original_filename }}">{{ document.original_filename }}</span>
+      <span>{{ document.size|filesizeformat }}</span>
+      <span>{{ document.uploaded_at|date:"j M Y" }}</span>
     </div>
     <div class="file-actions">
       {% if document.is_viewable %}<a href="{{ document.get_absolute_url }}" target="_blank" rel="noopener" aria-label="View {{ document.label }}">View</a>{% endif %}

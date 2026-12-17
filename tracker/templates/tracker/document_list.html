@@ -17,7 +17,7 @@
 <section>
   <h2>{{ title }}</h2>
   <div class="overflow-auto">
-  <table class="striped doc-table">
+  <table class="striped doc-table library-table">
     <thead><tr><th scope="col">Name</th><th scope="col">Uploaded</th><th scope="col">Attached to</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
       {% for document, used_in in documents %}
@@ -26,11 +26,15 @@
           <a href="{{ document.get_absolute_url }}"{% if document.is_viewable %} target="_blank" rel="noopener"{% endif %}>{{ document.label }}</a>
           <small>{{ document.original_filename }} · {{ document.size|filesizeformat }}</small>
         </td>
-        <td class="nowrap">{{ document.uploaded_at|date:"j M Y" }}</td>
-        <td>
-          {% for application in used_in %}
-          <a href="{{ application.get_absolute_url }}" title="{{ application.role_title }}">{{ application.company.name }}</a>{% if not forloop.last %}, {% endif %}
-          {% empty %}<span class="muted">No application</span>{% endfor %}
+        <td class="nowrap" data-label="Uploaded">{{ document.uploaded_at|date:"j M Y" }}</td>
+        <td data-label="Attached to">
+          {% if used_in %}
+          <ul class="plain-links">
+            {% for application in used_in %}
+            <li><a href="{{ application.get_absolute_url }}">{{ application.company.name }} - {{ application.role_title }}</a></li>
+            {% endfor %}
+          </ul>
+          {% else %}<span class="muted">No application</span>{% endif %}
         </td>
         <td class="nowrap">
           <a href="{{ document.get_absolute_url }}?download=1">Download</a>
