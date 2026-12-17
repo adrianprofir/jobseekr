@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .authored_export import ExportError, export_markdown, export_markdown_to_docx
+from .authored_export_cache import remember_export
 from .authored_forms import (
     AuthoredDocumentForm,
     CopyFromBaseForm,
@@ -153,6 +154,7 @@ def _export_response(document, fmt: str, owner):
             raise Http404
     except ExportError as exc:
         raise Http404(str(exc)) from exc
+    remember_export(document, fmt, content)
     response = HttpResponse(content, content_type=content_type)
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response["Cache-Control"] = "private, no-store"

@@ -138,6 +138,20 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # deliberately no MEDIA_URL route: files are only served by the login-protected
 # document download view.
 PRIVATE_MEDIA_ROOT = Path(env("PRIVATE_MEDIA_ROOT", BASE_DIR / "private-media"))
+AUTHORED_EXPORT_CACHE_DIR = Path(
+    env("AUTHORED_EXPORT_CACHE_DIR", PRIVATE_MEDIA_ROOT / ".export-cache")
+)
+AUTHORED_EXPORT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    },
+    "authored_exports": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": str(AUTHORED_EXPORT_CACHE_DIR),
+    },
+}
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",

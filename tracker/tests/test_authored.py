@@ -71,6 +71,34 @@ def test_copy_tailored_and_diff(auth_client, user, application, base_doc):
     assert "diff-left-text" in response.content.decode()
 
 
+def test_mark_sent_reuses_cached_export_bytes(auth_client, application, base_doc, monkeypatch):
+    calls = {"n": 0}
+
+    def fake_export(markdown, *, owner):
+        calls["n"] += 1
+        return DOCX, PDF
+
+    monkeypatch.setattr("tracker.authored_freeze.export_markdown", fake_export)
+    monkeypatch.setattr("tracker.authored_export.export_markdown", fake_export)
+    monkeypatch.setattr("tracker.authored_export.export_markdown_to_docx", lambda md, owner: DOCX)
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="Cached CV",
+        body=SAMPLE_MD,
+    )
+    auth_client.get(reverse("authored-export", args=[copy.pk, "pdf"]))
+    assert calls["n"] == 1
+    response = auth_client.post(
+        reverse("authored-mark-sent", args=[application.pk, copy.pk]),
+        {"fmt": AuthoredDocument.SentFormat.PDF},
+    )
+    assert response.status_code == 302
+    assert calls["n"] == 1
+
+
 def test_mark_sent_freezes_pdf_and_links_library(auth_client, application, base_doc, export_stub):
     copy = AuthoredDocument.objects.create(
         owner=application.owner,

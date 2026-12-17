@@ -7,6 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .authored_export import ExportError, export_markdown, export_markdown_to_docx
+from .authored_export_cache import recall_export, remember_export
 from .authored_limits import assert_demo_may_export
 from .forms import create_document
 from .models import Application, AuthoredDocument, Document
@@ -34,13 +35,19 @@ def freeze_authored_document(
     body = authored.body
     assert_demo_may_export(authored.owner)
 
+    filename = (
+        f"{_safe_stem(authored.name)}.docx"
+        if fmt == AuthoredDocument.SentFormat.DOCX
+        else f"{_safe_stem(authored.name)}.pdf"
+    )
+    content = recall_export(authored, fmt)
     try:
-        if fmt == AuthoredDocument.SentFormat.DOCX:
-            content = export_markdown_to_docx(body, owner=authored.owner)
-            filename = f"{_safe_stem(authored.name)}.docx"
-        else:
-            _docx, content = export_markdown(body, owner=authored.owner)
-            filename = f"{_safe_stem(authored.name)}.pdf"
+        if content is None:
+            if fmt == AuthoredDocument.SentFormat.DOCX:
+                content = export_markdown_to_docx(body, owner=authored.owner)
+            else:
+                _docx, content = export_markdown(body, owner=authored.owner)
+            remember_export(authored, fmt, content)
     except ExportError as exc:
         raise FreezeError(str(exc)) from exc
 
