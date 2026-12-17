@@ -400,9 +400,10 @@ def test_user_template_without_numbering_still_exports_lists(
     from tracker.models import ExportStyleTemplate
 
     stripped = BytesIO()
-    with zipfile.ZipFile(DEFAULT_REFERENCE) as source, zipfile.ZipFile(
-        stripped, "w", zipfile.ZIP_DEFLATED
-    ) as dest:
+    with (
+        zipfile.ZipFile(DEFAULT_REFERENCE) as source,
+        zipfile.ZipFile(stripped, "w", zipfile.ZIP_DEFLATED) as dest,
+    ):
         for info in source.infolist():
             if info.filename == "word/numbering.xml":
                 continue
