@@ -442,8 +442,11 @@ def test_branded_template_styles_appear_in_export(user, django_capture_on_commit
             original_filename="branded.docx",
         )
     docx = export_markdown_to_docx("# Heading\n\nParagraph.\n", owner=user)
-    blob = docx.decode("latin1", errors="ignore")
-    assert "C00000" in blob or "Palatino" in blob
+    with zipfile.ZipFile(BytesIO(docx)) as archive:
+        styles_xml = archive.read("word/styles.xml").decode()
+        document_xml = archive.read("word/document.xml").decode()
+    assert "C00000" in styles_xml or "Palatino" in styles_xml
+    assert 'w:val="Heading1"' in document_xml
 
 
 def test_base_changed_since_copy(base_doc, application):
