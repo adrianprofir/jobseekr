@@ -451,14 +451,10 @@ def seed(user, today=None, stored_files=None):
         applications.append(_seed_application(user, spec, companies, documents, today))
 
     nordlys = next(
-        a
-        for a in applications
-        if a.company.name == "Nordlys Energy" and "Backend" in a.role_title
+        a for a in applications if a.company.name == "Nordlys Energy" and "Backend" in a.role_title
     )
     base = authored_bases[CV_BACKEND]
-    tailored_body = base.body.replace(
-        "six years of Python", "seven years of Python"
-    )
+    tailored_body = base.body.replace("six years of Python", "seven years of Python")
     AuthoredDocument.objects.create(
         owner=user,
         application=nordlys,

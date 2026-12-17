@@ -274,9 +274,7 @@ def authored_application_edit(request, application_pk, pk):
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Saved.")
-        return redirect(
-            "authored-application-edit", application_pk=application.pk, pk=document.pk
-        )
+        return redirect("authored-application-edit", application_pk=application.pk, pk=document.pk)
     base = document.source_base
     return render(
         request,
@@ -329,7 +327,7 @@ def _save_json(request, document):
         return JsonResponse({"ok": False, "error": "frozen"}, status=403)
     try:
         payload = json.loads(request.body.decode("utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         return JsonResponse({"ok": False, "error": "invalid"}, status=400)
     body = payload.get("body", "")
     name = payload.get("name")
