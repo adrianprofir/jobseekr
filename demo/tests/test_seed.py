@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from demo import pdf, seed
 from tracker.forms import validate_document_file
-from tracker.models import Application, ApplicationEvent, Company, Document, Status
+from tracker.models import Application, ApplicationEvent, AuthoredDocument, Company, Document, Status
 from tracker.reminders import due_reminders, upcoming_reminders
 
 pytestmark = pytest.mark.django_db
@@ -54,6 +54,14 @@ def test_only_reserved_domains(seeded):
         *Application.objects.values_list("posting_url", flat=True),
     ]:
         assert re.match(r"https://[a-z0-9.-]+\.example/", url + "/"), url
+
+
+def test_written_document_bases_and_one_tailored_copy(seeded):
+    bases = AuthoredDocument.objects.filter(owner=seeded, application__isnull=True)
+    assert bases.count() == 3
+    tailored = AuthoredDocument.objects.filter(owner=seeded, application__isnull=False)
+    assert tailored.count() == 1
+    assert tailored.get().source_base_id is not None
 
 
 def test_three_sample_pdfs_that_open(auth_client, seeded):

@@ -13,7 +13,14 @@ from django.core.files.base import ContentFile
 from django.utils import timezone
 from django.utils.text import slugify
 
-from tracker.models import Application, ApplicationEvent, Company, Document, Status
+from tracker.models import (
+    Application,
+    ApplicationEvent,
+    AuthoredDocument,
+    Company,
+    Document,
+    Status,
+)
 
 from . import pdf
 
@@ -371,6 +378,25 @@ DOCUMENTS = {
 }
 
 
+def _lines_to_markdown(lines):
+    parts = []
+    for kind, text in lines:
+        if kind == "title":
+            parts.append(f"# {text}")
+        elif kind == "subtitle":
+            parts.append(f"*{text}*")
+        elif kind == "heading":
+            parts.append(f"## {text}")
+        elif kind == "body":
+            parts.append(text)
+        elif kind == "gap":
+            parts.append("")
+    return "\n\n".join(parts)
+
+
+AUTHORED_BASE_KEYS = (CV_BACKEND, CV_DATA, LETTER)
+
+
 def _at(today, days_ago, hour=10):
     """A moment `days_ago` days before today, during working hours."""
     moment = datetime.combine(today - timedelta(days=days_ago), time(hour, 15))
@@ -406,8 +432,42 @@ def seed(user, today=None, stored_files=None):
         Document.objects.filter(pk=document.pk).update(uploaded_at=_at(today, spec["uploaded"]))
         documents[key] = document
 
+    authored_bases = {}
+    for key in AUTHORED_BASE_KEYS:
+        spec = DOCUMENTS[key]
+        authored = AuthoredDocument.objects.create(
+            owner=user,
+            kind=spec["kind"],
+            name=spec["label"],
+            body=_lines_to_markdown(spec["lines"]),
+        )
+        AuthoredDocument.objects.filter(pk=authored.pk).update(
+            updated_at=_at(today, spec["uploaded"])
+        )
+        authored_bases[key] = authored
+
+    applications = []
     for spec in APPLICATIONS:
-        _seed_application(user, spec, companies, documents, today)
+        applications.append(_seed_application(user, spec, companies, documents, today))
+
+    nordlys = next(
+        a
+        for a in applications
+        if a.company.name == "Nordlys Energy" and "Backend" in a.role_title
+    )
+    base = authored_bases[CV_BACKEND]
+    tailored_body = base.body.replace(
+        "six years of Python", "seven years of Python"
+    )
+    AuthoredDocument.objects.create(
+        owner=user,
+        application=nordlys,
+        source_base=base,
+        kind=base.kind,
+        name="CV - backend focus (Nordlys)",
+        body=tailored_body,
+        copied_at=_at(today, 12),
+    )
 
 
 def _seed_application(user, spec, companies, documents, today):
@@ -467,3 +527,4 @@ def _seed_application(user, spec, companies, documents, today):
         updated_at=events[-1].created_at,
         posting_text_saved_at=created_at if application.posting_markdown else None,
     )
+    return application

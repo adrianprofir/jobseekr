@@ -18,6 +18,10 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 - **Documents.** Upload the exact CV and cover letter (PDF or DOCX) sent with each application, or reuse one you uploaded before.
   Documents are never edited in place: a new version is a new upload, so every application keeps pointing at the file that was actually sent.
   The Documents page shows which applications each file went to.
+- **Written documents.** Maintain base CVs, cover letters and other Markdown documents in jobseekr, with a side-by-side editor and live preview.
+  From an application, copy a base document and tailor it there; compare each copy to its base in a git-style diff.
+  Export any document to Word or PDF (optionally using your own Word file as a style template).
+  When you mark a tailored document as sent, or the application leaves wishlist with it attached, jobseekr freezes the Markdown and exported files and keeps the usual immutable upload record.
 - **Private files.** Uploads are stored outside the static files and are only served through a login-protected view.
   There is no public media URL.
 - **Overview** with status filters, search (company, role, location, contact, source, notes) and sorting.
@@ -418,6 +422,7 @@ All settings come from environment variables; see `.env.example` for defaults an
 | `SANDBOX_LIFETIME_HOURS`, `SANDBOX_MAX_ACTIVE` | Demo only: hours before a sandbox is deleted (24), and how many may exist at once (100). |
 | `SANDBOX_RATE_LIMIT`, `SANDBOX_RATE_WINDOW` | Demo only: sandboxes one visitor address may start (3) per window in seconds (3600). |
 | `SANDBOX_MAX_APPLICATIONS`, `SANDBOX_MAX_COMPANIES` | Demo only: what one sandbox may hold (200 applications, 100 companies). |
+| `SANDBOX_MAX_AUTHORED_BASE_DOCUMENTS`, `SANDBOX_MAX_AUTHORED_BODY_CHARS` | Demo only: base written documents per account (20) and Markdown length per document (30 000 characters). |
 | `CLIENT_IP_HEADER` | Demo only: the request header holding the visitor's address, such as `CF-Connecting-IP`. Set it only behind a proxy that always sets it. Empty by default, which uses the connection's address. |
 | `DEMO_LOG_RETENTION_DAYS` | Demo only: how long your logs keep visitor addresses, as stated on the Try page (14). |
 | `MAIN_SITE_URL` | A site to link back to from a strip on top of every page. Empty by default (no strip). |
@@ -448,7 +453,7 @@ All settings come from environment variables; see `.env.example` for defaults an
 | `demo/` | The public demo: the Try page, sandboxes with their limits and expiry, the seed bundle and its PDF writer, `expire_sandboxes`. |
 | `docker/entrypoint.sh` | Applies migrations, then starts gunicorn. |
 | `docker/scheduler.sh` | The demo's housekeeping loop run by the `scheduler` service. |
-| `compose.yaml`, `Dockerfile` | The Docker Compose deployment. |
+| `compose.yaml`, `Dockerfile` | The Docker Compose deployment (`pandoc` and LibreOffice for written-document export add on the order of 450 MB to the image). |
 | `deploy/` | Optional Compose overrides, such as the Tailscale relay. |
 | `deploy/demo/` | A self-contained public-demo stack with its smoke test. |
 | `docs/demo.md` | Running the public demo behind a proxy or tunnel. |

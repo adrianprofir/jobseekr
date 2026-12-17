@@ -130,9 +130,9 @@ def can_fetch(url):
 
 def application_detail(request, pk):
     application = get_object_or_404(
-        Application.objects.filter(owner=request.user).select_related(
-            "company", "cv", "cover_letter"
-        ),
+        Application.objects.filter(owner=request.user)
+        .select_related("company", "cv", "cover_letter")
+        .prefetch_related("authored_documents"),
         pk=pk,
     )
     return render(

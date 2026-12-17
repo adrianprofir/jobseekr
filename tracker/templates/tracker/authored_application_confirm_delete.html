@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ document.name }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'application-authored-list' application.pk %}">&larr; Written documents</a></p>
+<h1>Delete {{ document.name }}?</h1>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit" class="danger">Delete</button>
+  <a role="button" class="secondary outline" href="{% url 'authored-application-edit' application.pk document.pk %}">Cancel</a>
+</form>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Diff · {{ document.name }}{% endblock %}
+{% block content %}
+<p><a href="{{ document.get_absolute_url }}">&larr; {{ document.name }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>Changes from base</h1>
+    <p class="subtitle">Git-style comparison of this tailored copy against {{ base.name }}.</p>
+    {% if base_changed %}
+    <p class="warn-inline">The base was updated after this copy was made ({{ document.copied_at|date:"j M Y" }}). You are comparing against the current base.</p>
+    {% endif %}
+  </div>
+</div>
+
+{{ left_text|json_script:"diff-left-text" }}
+{{ right_text|json_script:"diff-right-text" }}
+<div class="authored-diff" data-authored-diff>
+  <div class="diff-columns">
+    <div class="diff-column">
+      <div class="pane-head"><strong>{{ left_label }}</strong> <span class="muted">base</span></div>
+      <div class="diff-scroll" data-diff-left></div>
+    </div>
+    <div class="diff-column">
+      <div class="pane-head"><strong>{{ right_label }}</strong> <span class="muted">this copy</span></div>
+      <div class="diff-scroll" data-diff-right></div>
+    </div>
+  </div>
+</div>
+
+<script src="{% static 'vendor/diff/diff.min.js' %}"></script>
+<script src="{% static 'js/authored-diff.js' %}"></script>
+{% endblock %}

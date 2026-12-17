@@ -289,6 +289,10 @@ class ApplicationForm(forms.ModelForm):
             )
         if commit:
             application.save()
+            if application.status != Status.WISHLIST:
+                from .authored_freeze import freeze_application_authored_on_applied
+
+                freeze_application_authored_on_applied(application)
         return application
 
 

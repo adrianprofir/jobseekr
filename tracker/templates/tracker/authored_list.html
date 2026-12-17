@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Written documents{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Written documents</h1>
+    <p class="subtitle">Base CVs, cover letters and other Markdown documents you tailor per application.</p>
+  </div>
+  <div class="actions">
+    <a role="button" href="{% url 'authored-create' %}">New document</a>
+    <a role="button" class="secondary outline" href="{% url 'document-list' %}">Uploaded files</a>
+  </div>
+</div>
+
+<article class="compact-article">
+  <header><strong>Export style</strong></header>
+  {% if style_template %}
+  <p>Word exports use your template <strong>{{ style_template.original_filename }}</strong> (uploaded {{ style_template.uploaded_at|date:"j M Y" }}).</p>
+  {% else %}
+  <p class="muted">Word and PDF exports use the built-in default styles.</p>
+  {% endif %}
+  {% if uploads_enabled %}
+  <p><a href="{% url 'authored-style' %}">{% if style_template %}Change{% else %}Upload{% endif %} style template</a></p>
+  {% else %}
+  <p class="muted">Upload a style template when file uploads are enabled on this server.</p>
+  {% endif %}
+</article>
+
+{% for kind, title, documents in sections %}
+<section>
+  <h2>{{ title }}</h2>
+  {% if documents %}
+  <div class="overflow-auto">
+  <table class="striped doc-table">
+    <thead><tr><th scope="col">Name</th><th scope="col">Updated</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+      {% for document in documents %}
+      <tr>
+        <td class="primary-cell"><a href="{% url 'authored-edit' document.pk %}">{{ document.name }}</a></td>
+        <td class="nowrap">{{ document.updated_at|date:"j M Y" }}</td>
+        <td class="nowrap">
+          <a href="{% url 'authored-export' document.pk 'docx' %}">Word</a> ·
+          <a href="{% url 'authored-export' document.pk 'pdf' %}">PDF</a> ·
+          <a class="danger-link" href="{% url 'authored-delete' document.pk %}">Delete</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No {{ title|lower }} yet. <a href="{% url 'authored-create' %}">Create one</a>.</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

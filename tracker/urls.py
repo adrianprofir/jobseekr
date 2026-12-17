@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import authored_views, views
 
 urlpatterns = [
     path("", views.application_list, name="application-list"),
@@ -24,5 +24,41 @@ urlpatterns = [
     path("documents/upload/", views.document_upload, name="document-upload"),
     path("documents/<int:pk>/file/", views.document_download, name="document-download"),
     path("documents/<int:pk>/delete/", views.document_delete, name="document-delete"),
+    path("written/", authored_views.authored_hub, name="authored-hub"),
+    path("written/new/", authored_views.authored_create, name="authored-create"),
+    path("written/style/", authored_views.authored_style_template, name="authored-style"),
+    path("written/<int:pk>/", authored_views.authored_edit, name="authored-edit"),
+    path("written/<int:pk>/delete/", authored_views.authored_delete, name="authored-delete"),
+    path("written/<int:pk>/diff/", authored_views.authored_diff, name="authored-diff"),
+    path(
+        "written/<int:pk>/export.<str:fmt>",
+        authored_views.authored_export,
+        name="authored-export",
+    ),
+    path(
+        "applications/<int:application_pk>/written/",
+        authored_views.application_authored_list,
+        name="application-authored-list",
+    ),
+    path(
+        "applications/<int:application_pk>/written/copy/",
+        authored_views.application_authored_copy,
+        name="application-authored-copy",
+    ),
+    path(
+        "applications/<int:application_pk>/written/<int:pk>/",
+        authored_views.authored_application_edit,
+        name="authored-application-edit",
+    ),
+    path(
+        "applications/<int:application_pk>/written/<int:pk>/sent/",
+        authored_views.authored_mark_sent,
+        name="authored-mark-sent",
+    ),
+    path(
+        "applications/<int:application_pk>/written/<int:pk>/delete/",
+        authored_views.authored_application_delete,
+        name="authored-application-delete",
+    ),
     path("healthz", views.healthz, name="healthz"),
 ]
