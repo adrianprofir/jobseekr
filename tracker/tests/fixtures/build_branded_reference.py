@@ -1,8 +1,8 @@
 """One-off helper to rebuild branded-reference.docx (run locally with pandoc default in data/)."""
 
 import shutil
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
