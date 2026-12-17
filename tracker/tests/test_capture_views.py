@@ -212,6 +212,91 @@ def test_edit_fetch_fills_only_empty_fields_of_an_existing_application(
     assert application.posting_markdown == ""
 
 
+def test_get_fetch_replaces_existing_ad_copy(auth_client, serve_posting, application):
+    serve_posting("linkedin-dk.html")
+    application.posting_url = LINKEDIN
+    application.posting_markdown = "Old ad copy"
+    application.posting_text = "Old ad copy"
+    application.save()
+
+    page = auth_client.get(
+        reverse("application-edit", args=[application.pk]), {"fetch": "1"}
+    ).content.decode()
+
+    assert "Old ad copy" not in field_value(page, "posting_markdown")
+    assert "Senior Python Engineer" in field_value(page, "posting_markdown")
+
+
+def test_post_fetch_keeps_existing_ad_copy(auth_client, serve_posting, application):
+    serve_posting("linkedin-dk.html")
+    application.posting_url = LINKEDIN
+    application.posting_markdown = "Old ad copy"
+    application.posting_text = "Old ad copy"
+    application.save()
+
+    page = auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "fetch": "1",
+            "posting_url": LINKEDIN,
+            "company_name": "Acme",
+            "role_title": application.role_title,
+            "status": application.status,
+            "posting_markdown": "Old ad copy",
+        },
+    ).content.decode()
+
+    assert field_value(page, "posting_markdown") == "Old ad copy"
+
+
+def test_unrelated_edit_keeps_very_long_posting_copy(auth_client, application):
+    long_copy = "x" * 60_000
+    application.posting_markdown = long_copy
+    application.posting_text = long_copy
+    application.save()
+    auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "posting_url": application.posting_url,
+            "company_name": "Acme",
+            "role_title": application.role_title,
+            "status": application.status,
+            "cv": application.cv.pk,
+            "posting_markdown": long_copy,
+            "notes": "Only notes changed",
+        },
+    )
+
+    application.refresh_from_db()
+    assert len(application.posting_markdown) == 60_000
+    assert application.notes == "Only notes changed"
+
+
+def test_rich_paste_field_is_wired_on_the_form(auth_client, application):
+    page = auth_client.get(reverse("application-edit", args=[application.pk])).content.decode()
+
+    assert "data-posting-paste-html" in page
+
+
+def test_rich_paste_converts_html_on_save(auth_client, application):
+    auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "posting_url": application.posting_url,
+            "company_name": "Acme",
+            "role_title": application.role_title,
+            "status": application.status,
+            "cv": application.cv.pk,
+            "posting_markdown": "",
+            "posting_paste_html": "<p><strong>Senior</strong> engineer</p>",
+        },
+    )
+
+    application.refresh_from_db()
+    assert "**Senior**" in application.posting_markdown
+    assert "engineer" in application.posting_markdown
+
+
 def test_editing_the_ad_copy_is_recorded(auth_client, application):
     data = {
         "posting_url": application.posting_url,

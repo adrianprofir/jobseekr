@@ -1,10 +1,12 @@
 from django.db import migrations, models
 
+from tracker.posting_body import legacy_plain_to_markdown
+
 
 def copy_plain_to_markdown(apps, schema_editor):
     Application = apps.get_model("tracker", "Application")
     for row in Application.objects.exclude(posting_text="").filter(posting_markdown=""):
-        row.posting_markdown = row.posting_text
+        row.posting_markdown = legacy_plain_to_markdown(row.posting_text)
         row.save(update_fields=["posting_markdown"])
 
 

@@ -233,7 +233,7 @@ def _duplicates(owner, url, exclude_pk=None):
     )
 
 
-def _capture_form(owner, url, initial=None, instance=None):
+def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=False):
     """An unsaved form with the blank fields filled in from the posting at `url`.
 
     Nothing is saved: the user reviews the values and submits the form.
@@ -251,7 +251,10 @@ def _capture_form(owner, url, initial=None, instance=None):
     current = ApplicationForm(initial=initial, instance=instance, owner=owner)
     if result.posting:
         for name, value in _captured_values(owner, result.posting).items():
-            if value and not current[name].value():
+            if not value:
+                continue
+            replace = refresh_posting and name == "posting_markdown"
+            if replace or not current[name].value():
                 initial[name] = value
                 capture.filled.append(CAPTURED_FIELDS[name])
     elif (source := board_name(result.url)) and not current["source"].value():
@@ -312,7 +315,12 @@ def application_edit(request, pk):
     if request.method == "POST":
         form, capture = _capture_from_post(request, instance=application)
     elif request.GET.get("fetch") and application.posting_url:
-        form, capture = _capture_form(request.user, application.posting_url, instance=application)
+        form, capture = _capture_form(
+            request.user,
+            application.posting_url,
+            instance=application,
+            refresh_posting=True,
+        )
     else:
         form = ApplicationForm(instance=application, owner=request.user)
     return render(

@@ -33,7 +33,7 @@ SAFE_LINK_SCHEMES = ("http", "https", "mailto")
 BLOCK_CHILD_TAGS = {"ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6"}
 
 
-def plain_from_markdown(source: str, *, limit: int = 50_000) -> str:
+def plain_from_markdown(source: str, *, limit: int | None = 50_000) -> str:
     if not source:
         return ""
     text = source
@@ -45,18 +45,38 @@ def plain_from_markdown(source: str, *, limit: int = 50_000) -> str:
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.M)
     text = re.sub(r"^[-*+]\s+", "", text, flags=re.M)
     text = " ".join(text.split())
-    if len(text) > limit:
+    if limit is not None and len(text) > limit:
         text = text[: limit - 1].rstrip() + "…"
     return text
 
 
-def trim_markdown(source: str) -> str:
+def normalize_markdown(source: str) -> str:
     if not isinstance(source, str):
         return ""
-    source = source.replace("\r\n", "\n").replace("\r", "\n").strip()
+    return source.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def trim_markdown(source: str) -> str:
+    """Cap length for newly captured or pasted HTML conversion only."""
+    source = normalize_markdown(source)
     if len(source) > MAX_MARKDOWN_CHARS:
         source = source[:MAX_MARKDOWN_CHARS].rstrip() + "\n\n…"
     return source
+
+
+_MARKDOWN_METACHAR_RE = re.compile(r"([\\`*_{}\[\]()#+\-.!|])")
+
+
+def legacy_plain_to_markdown(plain: str) -> str:
+    """Turn a pre-format plain-text copy into Markdown that displays literally."""
+    if not plain:
+        return ""
+    lines = []
+    for line in plain.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        escaped = html.escape(line, quote=False)
+        escaped = _MARKDOWN_METACHAR_RE.sub(r"\\\1", escaped)
+        lines.append(escaped)
+    return "\n".join(lines)
 
 
 def html_fragment_to_markdown(markup: str) -> str:
@@ -95,12 +115,15 @@ def _inline_html(node) -> str:
 
 
 def _inline_walk(root) -> str:
-    parts: list[str] = []
-    stack = list(getattr(root, "children", []) or [])
     if isinstance(root, NavigableString):
-        return _inline_html(root)
-    if isinstance(root, Tag) and root.name not in {"div", "span"} or isinstance(root, Tag):
-        stack = list(root.children)
+        if type(root) is NavigableString:
+            return html.unescape(str(root))
+        return ""
+    if not isinstance(root, Tag):
+        return ""
+
+    parts: list[str] = []
+    stack = list(reversed(list(root.children)))
     while stack:
         node = stack.pop()
         if isinstance(node, Comment):
@@ -123,7 +146,7 @@ def _inline_walk(root) -> str:
             parts.append(_inline_html(node))
             continue
         stack.extend(reversed(list(node.children)))
-    return "".join(parts).strip()
+    return "".join(parts)
 
 
 def _block_html(node) -> str:
@@ -196,7 +219,10 @@ def paste_html_to_markdown(markup: str) -> str:
 
 
 def _safe_href(href: str) -> bool:
-    parsed = urlparse(href.strip())
+    try:
+        parsed = urlparse(href.strip())
+    except ValueError:
+        return False
     if parsed.scheme:
         return parsed.scheme.lower() in SAFE_LINK_SCHEMES
     return href.startswith("/") or href.startswith("#")

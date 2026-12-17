@@ -17,7 +17,7 @@ from .models import (
     fill_blank_applied_date,
     normalize_company_name,
 )
-from .posting_body import paste_html_to_markdown, plain_from_markdown, trim_markdown
+from .posting_body import normalize_markdown, paste_html_to_markdown, plain_from_markdown
 
 # Allowed document types and the leading bytes every genuine file of that type
 # starts with. DOCX files are ZIP archives.
@@ -156,7 +156,10 @@ class ApplicationForm(forms.ModelForm):
         "posting_markdown",
     ]
 
-    posting_paste_html = forms.CharField(required=False, widget=forms.HiddenInput())
+    posting_paste_html = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={"data-posting-paste-html": ""}),
+    )
 
     class Meta:
         model = Application
@@ -220,13 +223,15 @@ class ApplicationForm(forms.ModelForm):
         if settings.DEMO_MODE:
             self._check_demo_room(cleaned.get("company_name"))
         paste = (self.data.get("posting_paste_html") or "").strip()
-        markdown = cleaned.get("posting_markdown", "")
-        if paste and paste not in markdown:
+        if paste:
             converted = paste_html_to_markdown(paste)
-            if converted and (not markdown or len(converted) > len(markdown)):
+            if converted:
                 cleaned["posting_markdown"] = converted
-        cleaned["posting_markdown"] = trim_markdown(cleaned.get("posting_markdown", ""))
-        cleaned["posting_text"] = plain_from_markdown(cleaned["posting_markdown"])
+        if "posting_markdown" in self.changed_data or paste:
+            cleaned["posting_markdown"] = normalize_markdown(cleaned.get("posting_markdown", ""))
+        elif self.instance.pk:
+            cleaned["posting_markdown"] = self.instance.posting_markdown
+        cleaned["posting_text"] = plain_from_markdown(cleaned["posting_markdown"], limit=None)
         return cleaned
 
     def _check_demo_room(self, company_name):
@@ -265,7 +270,10 @@ class ApplicationForm(forms.ModelForm):
                     raise
         application.company = company
         application.posting_text = self.cleaned_data.get("posting_text", "")
-        if "posting_markdown" in self.changed_data:
+        posting_touched = "posting_markdown" in self.changed_data or bool(
+            (self.data.get("posting_paste_html") or "").strip()
+        )
+        if posting_touched:
             saved = bool(application.posting_markdown)
             application.posting_text_saved_at = timezone.now() if saved else None
         if upload := self.cleaned_data.get("new_cv"):
