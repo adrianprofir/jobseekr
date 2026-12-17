@@ -21,7 +21,8 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 - **Written documents.** Maintain base CVs, cover letters and other Markdown documents in jobseekr, with a side-by-side editor and live preview.
   From an application, copy a base document and tailor it there; compare each copy to its base in a git-style diff.
   Export any document to Word or PDF (optionally using your own Word file as a style template).
-  When you mark a tailored document as sent, or the application leaves wishlist with it attached, jobseekr freezes the Markdown and exported files and keeps the usual immutable upload record.
+  When you explicitly mark a tailored document as sent and pick Word or PDF, jobseekr freezes that exact exported file and keeps the usual immutable upload record.
+  The frozen file is attached to the application as its CV or cover letter; if one is already attached, jobseekr asks before replacing it.
 - **Private files.** Uploads are stored outside the static files and are only served through a login-protected view.
   There is no public media URL.
 - **Overview** with status filters, search (company, role, location, contact, source, notes) and sorting.
