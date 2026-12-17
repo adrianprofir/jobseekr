@@ -1,5 +1,10 @@
 """Written Markdown documents, diffs, export and send snapshots."""
 
+import shutil
+import zipfile
+from io import BytesIO
+from pathlib import Path
+
 import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -14,6 +19,21 @@ from tracker.models import AuthoredDocument, Document, Status
 pytestmark = pytest.mark.django_db
 
 SAMPLE_MD = "# Jane Example\n\nBackend developer.\n"
+EXPORT_STRUCTURE_MD = """# Title
+
+## Section
+
+### Subsection title
+
+- first bullet
+- second bullet
+
+| Skill | Level |
+| ----- | ----- |
+| Python | Strong |
+| SQL | Strong |
+"""
+BRANDED_REFERENCE = Path(__file__).resolve().parent / "fixtures" / "branded-reference.docx"
 DOCX = b"PK\x03\x04" + b"\x00" * 32
 PDF = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
@@ -43,6 +63,19 @@ def base_doc(user):
 def test_hub_requires_login(client):
     response = client.get(reverse("authored-hub"))
     assert response.status_code == 302
+
+
+def test_empty_new_document_editor(auth_client, user):
+    response = auth_client.post(
+        reverse("authored-create"),
+        {"kind": "cv", "name": "Empty draft", "body": ""},
+    )
+    assert response.status_code == 302
+    document = AuthoredDocument.objects.get(owner=user, name="Empty draft")
+    response = auth_client.get(reverse("authored-edit", args=[document.pk]))
+    html = response.content.decode()
+    assert "undefined" not in html.lower()
+    assert '<textarea id="id_body"' in html
 
 
 def test_create_base_and_open_editor(auth_client, user):
@@ -343,6 +376,73 @@ def test_other_user_gets_404(auth_client, user, django_user_model, base_doc):
     client.force_login(stranger)
     response = client.get(reverse("authored-edit", args=[base_doc.pk]))
     assert response.status_code == 404
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is required")
+def test_export_docx_preserves_lists_headings_and_tables(user):
+    from tracker.authored_export import export_markdown_to_docx
+
+    docx = export_markdown_to_docx(EXPORT_STRUCTURE_MD, owner=user)
+    with zipfile.ZipFile(BytesIO(docx)) as archive:
+        document_xml = archive.read("word/document.xml").decode()
+    assert 'w:val="Heading3"' in document_xml
+    assert "w:numPr" in document_xml
+    assert "w:tbl" in document_xml
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is required")
+def test_user_template_without_numbering_still_exports_lists(
+    user, django_capture_on_commit_callbacks
+):
+
+    from tracker.authored_export import export_markdown_to_docx
+    from tracker.authored_reference import DEFAULT_REFERENCE
+    from tracker.models import ExportStyleTemplate
+
+    stripped = BytesIO()
+    with zipfile.ZipFile(DEFAULT_REFERENCE) as source, zipfile.ZipFile(
+        stripped, "w", zipfile.ZIP_DEFLATED
+    ) as dest:
+        for info in source.infolist():
+            if info.filename == "word/numbering.xml":
+                continue
+            dest.writestr(info, source.read(info.filename))
+    upload = SimpleUploadedFile(
+        "stripped.docx", stripped.getvalue(), content_type="application/octet-stream"
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        ExportStyleTemplate.objects.create(
+            owner=user,
+            file=upload,
+            original_filename="stripped.docx",
+        )
+    docx = export_markdown_to_docx("- one\n- two\n\n### Heading\n", owner=user)
+    with zipfile.ZipFile(BytesIO(docx)) as archive:
+        document_xml = archive.read("word/document.xml").decode()
+    assert "w:numPr" in document_xml
+    assert 'w:val="Heading3"' in document_xml
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is required")
+def test_branded_template_styles_appear_in_export(user, django_capture_on_commit_callbacks):
+    from django.core.files import File
+
+    from tracker.authored_export import export_markdown_to_docx
+    from tracker.models import ExportStyleTemplate
+
+    assert BRANDED_REFERENCE.is_file()
+    with (
+        BRANDED_REFERENCE.open("rb") as handle,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        ExportStyleTemplate.objects.create(
+            owner=user,
+            file=File(handle, name="branded.docx"),
+            original_filename="branded.docx",
+        )
+    docx = export_markdown_to_docx("# Heading\n\nParagraph.\n", owner=user)
+    blob = docx.decode("latin1", errors="ignore")
+    assert "C00000" in blob or "Palatino" in blob
 
 
 def test_base_changed_since_copy(base_doc, application):

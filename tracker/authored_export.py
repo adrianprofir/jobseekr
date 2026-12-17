@@ -6,11 +6,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .authored_reference import DEFAULT_REFERENCE, open_prepared_reference
 from .models import ExportStyleTemplate
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_REFERENCE = Path(__file__).resolve().parent / "data" / "default-reference.docx"
 
 
 class ExportError(Exception):
@@ -36,7 +35,7 @@ def export_markdown_to_docx(markdown: str, *, owner) -> bytes:
     if not reference.is_file():
         raise ExportError("The export reference document is missing.")
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with open_prepared_reference(reference) as prepared, tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         md_path = tmp_path / "document.md"
         out_path = tmp_path / "document.docx"
@@ -50,7 +49,7 @@ def export_markdown_to_docx(markdown: str, *, owner) -> bytes:
             "docx",
             "-o",
             str(out_path),
-            f"--reference-doc={reference}",
+            f"--reference-doc={prepared}",
         ]
         try:
             subprocess.run(cmd, check=True, capture_output=True, timeout=120)
