@@ -58,7 +58,7 @@ def test_sample_links_are_captured_without_a_request(
     assert field_value(page, "posting_url") == url
     assert field_value(page, "role_title") == role
     assert field_value(page, "company_name") == company
-    assert field_value(page, "posting_text")
+    assert field_value(page, "posting_markdown")
     assert outbound == []
 
 
@@ -146,7 +146,7 @@ def test_edit_fetch_reads_the_sample(auth_client, demo_mode, outbound, applicati
         reverse("application-edit", args=[application.pk]), {"fetch": "1"}
     ).content.decode()
 
-    assert "Kestrel Sports is building" in field_value(page, "posting_text")
+    assert "Kestrel Sports is building" in field_value(page, "posting_markdown")
     assert outbound == []
 
 

@@ -60,5 +60,6 @@
     {% block content %}{% endblock %}
   </main>
   {% if analytics %}{% include "includes/analytics.html" %}{% endif %}
+  {% block extra_scripts %}{% endblock %}
 </body>
 </html>

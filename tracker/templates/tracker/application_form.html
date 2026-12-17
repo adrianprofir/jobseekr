@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}{% if application %}Edit {{ application.role_title }}{% else %}New application{% endif %}{% endblock %}
 {% block content %}
 <p><a href="{% if application %}{{ application.get_absolute_url }}{% else %}{% url 'application-list' %}{% endif %}">&larr; {% if application %}Back to application{% else %}All applications{% endif %}</a></p>
@@ -16,7 +17,7 @@
   <article class="capture-notice{% if capture.error %} capture-failed{% endif %}" role="status">
     {% if capture.error %}
     <p><strong>Could not fill in the form from the link.</strong> {{ capture.error }}</p>
-    <p>Fill in the details yourself{% if not form.posting_text.value %}, and paste the ad text into "Copy of the job ad" to keep it{% endif %}.</p>
+    <p>Fill in the details yourself{% if not form.posting_markdown.value %}, and paste the ad into "Copy of the job ad" to keep it{% endif %}.</p>
     {% elif capture.filled %}
     <p><strong>Filled in from the posting:</strong> {{ capture.filled|join:", " }}. Check the details, then save.</p>
     {% else %}
@@ -90,8 +91,14 @@
     {% include "tracker/includes/field.html" with field=form.notes %}
   </div>
 
-  <div class="form-section">
-    {% include "tracker/includes/field.html" with field=form.posting_text %}
+  <div class="form-section posting-ad-field">
+    {% if form.posting_paste_html %}{{ form.posting_paste_html }}{% endif %}
+  {% include "tracker/includes/field.html" with field=form.posting_markdown %}
+    <details class="posting-preview-panel" data-posting-panel hidden>
+      <summary>Preview saved ad</summary>
+      <div class="posting-body" data-posting-preview aria-live="polite"></div>
+      <small class="muted">Rich paste from the clipboard is converted to Markdown when you save. Preview shows your Markdown source until then.</small>
+    </details>
   </div>
 
   <datalist id="company-options">{% for name in companies %}<option value="{{ name }}">{% endfor %}</datalist>
@@ -102,4 +109,7 @@
     <a role="button" class="secondary outline" href="{% if application %}{{ application.get_absolute_url }}{% else %}{% url 'application-list' %}{% endif %}">Cancel</a>
   </div>
 </form>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'js/posting-ad.js' %}" defer></script>
 {% endblock %}

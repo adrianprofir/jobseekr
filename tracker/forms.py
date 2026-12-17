@@ -17,6 +17,7 @@ from .models import (
     fill_blank_applied_date,
     normalize_company_name,
 )
+from .posting_body import paste_html_to_markdown, plain_from_markdown, trim_markdown
 
 # Allowed document types and the leading bytes every genuine file of that type
 # starts with. DOCX files are ZIP archives.
@@ -28,7 +29,7 @@ DOCUMENT_SIGNATURES = {
 
 # The longest text a demo account may save in the fields that have no length
 # limit otherwise. Self-hosted instances keep them unlimited.
-DEMO_TEXT_LIMITS = {"notes": 5_000, "posting_text": 20_000, "message": 2_000}
+DEMO_TEXT_LIMITS = {"notes": 5_000, "posting_markdown": 20_000, "message": 2_000}
 UPLOAD_FIELDS = ["new_cv", "new_cv_label", "new_cover_letter", "new_cover_letter_label"]
 
 
@@ -152,8 +153,10 @@ class ApplicationForm(forms.ModelForm):
         "new_cover_letter",
         "new_cover_letter_label",
         "notes",
-        "posting_text",
+        "posting_markdown",
     ]
+
+    posting_paste_html = forms.CharField(required=False, widget=forms.HiddenInput())
 
     class Meta:
         model = Application
@@ -172,14 +175,16 @@ class ApplicationForm(forms.ModelForm):
             "cv",
             "cover_letter",
             "notes",
-            "posting_text",
+            "posting_markdown",
         ]
         widgets = {
             "posting_url": forms.URLInput(attrs={"placeholder": "https://", "autofocus": True}),
             "date_applied": DateInput(),
             "next_follow_up": DateInput(),
             "notes": forms.Textarea(attrs={"rows": 4}),
-            "posting_text": forms.Textarea(attrs={"rows": 10}),
+            "posting_markdown": forms.Textarea(
+                attrs={"rows": 10, "class": "posting-markdown-input", "data-posting-input": ""}
+            ),
             "source": forms.TextInput(attrs={"list": "source-options"}),
         }
 
@@ -214,6 +219,14 @@ class ApplicationForm(forms.ModelForm):
             cleaned["date_applied"] = filled
         if settings.DEMO_MODE:
             self._check_demo_room(cleaned.get("company_name"))
+        paste = (self.data.get("posting_paste_html") or "").strip()
+        markdown = cleaned.get("posting_markdown", "")
+        if paste and paste not in markdown:
+            converted = paste_html_to_markdown(paste)
+            if converted and (not markdown or len(converted) > len(markdown)):
+                cleaned["posting_markdown"] = converted
+        cleaned["posting_markdown"] = trim_markdown(cleaned.get("posting_markdown", ""))
+        cleaned["posting_text"] = plain_from_markdown(cleaned["posting_markdown"])
         return cleaned
 
     def _check_demo_room(self, company_name):
@@ -251,8 +264,10 @@ class ApplicationForm(forms.ModelForm):
                 if company is None:
                     raise
         application.company = company
-        if "posting_text" in self.changed_data:
-            application.posting_text_saved_at = timezone.now() if application.posting_text else None
+        application.posting_text = self.cleaned_data.get("posting_text", "")
+        if "posting_markdown" in self.changed_data:
+            saved = bool(application.posting_markdown)
+            application.posting_text_saved_at = timezone.now() if saved else None
         if upload := self.cleaned_data.get("new_cv"):
             application.cv = create_document(
                 self.owner, Document.Kind.CV, upload, self.cleaned_data.get("new_cv_label", "")

@@ -598,10 +598,64 @@ fieldset.form-section > legend {
   color: var(--pico-primary);
 }
 
-.posting-copy .notes {
+.posting-copy .notes,
+.posting-copy .posting-body,
+.posting-preview-panel .posting-body {
   max-height: 32rem;
   overflow-y: auto;
   padding-top: 0.5rem;
+}
+
+.posting-body {
+  line-height: 1.55;
+}
+
+.posting-body h1,
+.posting-body h2,
+.posting-body h3,
+.posting-body h4 {
+  margin: 1rem 0 0.35rem;
+  line-height: 1.25;
+}
+
+.posting-body h1 {
+  font-size: 1.35rem;
+}
+
+.posting-body h2 {
+  font-size: 1.2rem;
+}
+
+.posting-body h3,
+.posting-body h4 {
+  font-size: 1.05rem;
+}
+
+.posting-body p {
+  margin: 0.35rem 0 0.75rem;
+}
+
+.posting-body ul,
+.posting-body ol {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.35rem;
+}
+
+.posting-body li + li {
+  margin-top: 0.2rem;
+}
+
+.posting-body a {
+  overflow-wrap: anywhere;
+}
+
+.posting-preview-panel {
+  margin-top: 0.5rem;
+}
+
+.posting-preview-panel summary {
+  color: var(--pico-primary);
+  cursor: pointer;
 }
 
 /* Weekly summary */

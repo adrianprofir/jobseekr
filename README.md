@@ -23,16 +23,17 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 - **Overview** with status filters, search (company, role, location, contact, source, notes) and sorting.
 - **Needs attention.** Open applications whose follow-up date has arrived, and applied, interviewing or offer applications with no logged activity for `STALE_AFTER_DAYS` (14 by default), are listed at the top of the overview.
   Quiet applications with a future follow-up date are omitted until that date arrives.
-- **Paste a link to capture a posting.** Paste a posting URL on the overview and jobseekr fetches the page and fills in the role, company, location, source, salary (when the ad states one) and a copy of the ad text.
+- **Paste a link to capture a posting.** Paste a posting URL on the overview and jobseekr fetches the page and fills in the role, company, location, source, salary (when the ad states one) and a formatted copy of the ad.
   Nothing is saved until you review the form and save it.
   The "Fetch details" button next to the URL field does the same on the new and edit forms, filling only fields that are still empty.
   If the page cannot be fetched or has no job details, the form says why and you fill it in yourself.
   jobseekr also warns when you already track the same posting URL.
   Type a company name to pick an existing company or create a new one inline.
   Capture works best with LinkedIn, Jobindex, The Hub, Teamtailor and Emply pages, and falls back to schema.org job data and page metadata for other sites.
-- **Copy of the job ad.** The ad text is kept with the application, so you can still read what you applied for after the posting is taken down.
-  It is filled in by link capture, or you can paste it yourself.
+- **Copy of the job ad.** The ad is stored as Markdown (headings, lists, emphasis and links) and rendered on the application page, with a plain-text index for search.
+  Link capture fills it in, or you can paste plain text or rich HTML from the clipboard.
   Applications without a copy offer a "Fetch a copy from the posting" link while the posting is still up.
+  Saved copies can be re-fetched from the posting when the link is still live.
 - **Follow-ups.** The Follow-ups page lists overdue, due-today and gone-quiet applications, then upcoming follow-ups.
   "Done" logs that you followed up and clears the date.
   "Snooze" adds 1, 3, 7 or 14 days to the later of today and the existing follow-up date, so it never brings a reminder forward.
