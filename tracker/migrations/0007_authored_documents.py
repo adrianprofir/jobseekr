@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('tracker', '0005_owner_required'),
+        ("tracker", "0006_posting_markdown"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
