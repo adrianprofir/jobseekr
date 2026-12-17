@@ -79,8 +79,8 @@ def test_mark_sent_reuses_cached_export_bytes(auth_client, application, base_doc
         return DOCX, PDF
 
     monkeypatch.setattr("tracker.authored_freeze.export_markdown", fake_export)
-    monkeypatch.setattr("tracker.authored_export.export_markdown", fake_export)
-    monkeypatch.setattr("tracker.authored_export.export_markdown_to_docx", lambda md, owner: DOCX)
+    monkeypatch.setattr("tracker.authored_views.export_markdown", fake_export)
+    monkeypatch.setattr("tracker.authored_views.export_markdown_to_docx", lambda md, owner: DOCX)
     copy = AuthoredDocument.objects.create(
         owner=application.owner,
         application=application,
