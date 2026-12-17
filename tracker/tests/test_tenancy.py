@@ -220,6 +220,10 @@ def test_object_urls_work_for_your_own_objects(auth_client, mine, route, monkeyp
     """The positive control: the same requests do reach your own objects."""
     if route == "authored-export":
         monkeypatch.setattr(
+            "tracker.authored_export.shutil.which",
+            lambda name: "/bin/pandoc" if name == "pandoc" else None,
+        )
+        monkeypatch.setattr(
             "tracker.authored_export.export_markdown_to_docx",
             lambda markdown, owner: b"PK\x03\x04mock",
         )
