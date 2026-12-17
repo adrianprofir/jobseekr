@@ -65,7 +65,7 @@ def test_caps_only_apply_in_the_demo(auth_client, settings, user):
     assert response.status_code == 302
 
 
-@pytest.mark.parametrize("field", ["notes", "posting_text"])
+@pytest.mark.parametrize("field", ["notes", "posting_markdown"])
 def test_long_application_text_is_refused_in_the_demo(auth_client, demo_mode, field):
     limit = DEMO_TEXT_LIMITS[field]
 

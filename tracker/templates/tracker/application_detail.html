@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load posting_tags %}
 {% block title %}{{ application.role_title }} at {{ application.company.name }}{% endblock %}
 {% block content %}
 <p><a href="{% url 'application-list' %}">&larr; All applications</a></p>
@@ -48,16 +49,19 @@
     </article>
 
     <article>
-      <header><strong>Job ad</strong>{% if application.posting_text and application.posting_text_saved_at %} <small class="muted">copy saved {{ application.posting_text_saved_at|date:"j M Y" }}</small>{% endif %}</header>
-      {% if application.posting_text %}
-      <details class="posting-copy">
+      <header><strong>Job ad</strong>{% if application.posting_markdown and application.posting_text_saved_at %} <small class="muted">copy saved {{ application.posting_text_saved_at|date:"j M Y" }}</small>{% endif %}</header>
+      {% if application.posting_markdown %}
+      <details class="posting-copy" open>
         <summary>Show the saved copy</summary>
-        <div class="notes">{{ application.posting_text }}</div>
+        <div class="posting-body">{{ application.posting_markdown|posting_html }}</div>
       </details>
+      {% if can_fetch_posting and application.posting_url %}
+      <p class="muted"><a href="{% url 'application-edit' application.pk %}?fetch=1">Re-fetch the ad from the posting</a> to refresh the formatted copy.</p>
+      {% endif %}
       {% elif can_fetch_posting %}
       <p class="muted">No copy of the ad is saved. <a href="{% url 'application-edit' application.pk %}?fetch=1">Fetch a copy from the posting</a> so you can still read it after it is taken down.</p>
       {% else %}
-      <p class="muted">No copy of the ad is saved. Use <a href="{% url 'application-edit' application.pk %}">Edit</a> to paste the ad text.</p>
+      <p class="muted">No copy of the ad is saved. Use <a href="{% url 'application-edit' application.pk %}">Edit</a> to paste the ad.</p>
       {% endif %}
     </article>
 

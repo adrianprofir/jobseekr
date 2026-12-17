@@ -20,6 +20,12 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from ..models import WorkMode
+from ..posting_body import (
+    html_fragment_to_markdown,
+    html_to_markdown,
+    plain_from_markdown,
+    trim_markdown,
+)
 
 MAX_DESCRIPTION_CHARS = 50_000
 FIELD_MAX_CHARS = 200
@@ -46,17 +52,26 @@ class Posting:
     location: str = ""
     work_mode: str = ""
     salary: str = ""
+    description_md: str = ""
     description: str = ""
     source: str = ""
 
     def merge(self, other):
         """Fill this posting's empty fields from another one."""
         for field in fields(self):
+            if field.name == "description_md":
+                continue
             if not getattr(self, field.name):
                 setattr(self, field.name, getattr(other, field.name))
+        if not self.description_md and other.description_md:
+            self.set_description_md(other.description_md)
 
     def is_empty(self):
-        return not (self.role_title or self.company or self.description)
+        return not (self.role_title or self.company or self.description_md or self.description)
+
+    def set_description_md(self, markdown: str):
+        self.description_md = trim_markdown(markdown)
+        self.description = plain_from_markdown(self.description_md)
 
 
 def clean(value, limit=FIELD_MAX_CHARS):
@@ -118,6 +133,15 @@ def fragment_to_text(markup):
     if "<" not in markup and "&lt;" in markup:
         markup = html.unescape(markup)
     return html_to_text(BeautifulSoup(markup, "html.parser"))
+
+
+def element_markdown(soup, selector):
+    element = soup.select_one(selector)
+    return html_to_markdown(element) if element else ""
+
+
+def fragment_to_markdown(markup):
+    return html_fragment_to_markdown(markup)
 
 
 def text_of(soup, selector, limit=FIELD_MAX_CHARS):
@@ -230,14 +254,15 @@ def from_json_ld(soup):
         remote = any(
             str(kind).upper() == "TELECOMMUTE" for kind in _as_list(item.get("jobLocationType"))
         )
-        return Posting(
+        posting = Posting(
             role_title=clean(item.get("title", "")),
             company=_name(item.get("hiringOrganization")),
             location=clean(location),
             work_mode=WorkMode.REMOTE if remote and not location else "",
             salary=_salary(item.get("baseSalary")),
-            description=fragment_to_text(item.get("description")),
         )
+        posting.set_description_md(fragment_to_markdown(item.get("description")))
+        return posting
     return Posting()
 
 
@@ -249,8 +274,13 @@ def from_linkedin(soup):
         role_title=text_of(soup, ".top-card-layout__title, .topcard__title"),
         company=text_of(soup, ".topcard__org-name-link, .topcard__flavor a"),
         location=text_of(soup, ".topcard__flavor--bullet"),
-        description=element_text(soup, ".show-more-less-html__markup, .description__text"),
     )
+    body = element_markdown(
+        soup,
+        ".show-more-less-html__markup, .description__text .show-more-less-html__markup",
+    ) or element_markdown(soup, ".description__text")
+    if body:
+        posting.set_description_md(body)
     title = meta(soup, "og:title") or page_title(soup)
     patterns = [
         # "Acme hiring Senior Engineer in Aarhus | LinkedIn"
@@ -285,7 +315,10 @@ def from_jobindex(soup):
     if ad:
         for element in ad.select("h1, h4, .jobad-element-area"):
             element.decompose()
-        posting.description = html_to_text(ad)
+        for link in ad.find_all("a"):
+            if not link.get_text(strip=True):
+                link.decompose()
+        posting.set_description_md(html_to_markdown(ad))
     return posting
 
 
@@ -303,8 +336,10 @@ def from_indeed(soup):
         role_title=text_of(soup, "[data-testid='jobsearch-JobInfoHeader-title'], h1"),
         company=text_of(soup, "[data-testid='inlineHeader-companyName'], [data-company-name]"),
         location=text_of(soup, "[data-testid='inlineHeader-companyLocation']"),
-        description=element_text(soup, "#jobDescriptionText"),
     )
+    body = element_markdown(soup, "#jobDescriptionText")
+    if body:
+        posting.set_description_md(body)
     # "Backend Developer - Acme ApS - København | Indeed.com"
     title = re.sub(r"\s*\|\s*Indeed(\.\w+)*$", "", meta(soup, "og:title") or page_title(soup))
     parts = [part.strip() for part in title.split(" - ")]
@@ -347,6 +382,20 @@ def board_name(url):
     return board[0] if board else ""
 
 
+def from_career_site(soup, url):
+    """Teamtailor, Emply and similar hosted career pages (not on a board domain)."""
+    host = (urlsplit(url).hostname or "").lower()
+    posting = Posting()
+    emply_link = soup.find("a", href=re.compile(r"emply", re.I))
+    if ".emply." in host or host.endswith(".emply.example") or emply_link:
+        posting.source = "Emply"
+    elif "teamtailor" in host or soup.find(string=re.compile(r"teamtailor", re.I)):
+        posting.source = "Teamtailor"
+    if not posting.role_title:
+        posting.role_title = text_of(soup, "h1")
+    return posting
+
+
 # --- Any page --------------------------------------------------------------
 
 
@@ -380,8 +429,11 @@ def _main_text(soup):
         return meta(soup, "og:description", "description")
     for tag in container.find_all(CHROME_TAGS):
         tag.decompose()
-    text = html_to_text(container)
-    return text or meta(soup, "og:description", "description")
+    markdown = html_to_markdown(container)
+    if markdown:
+        return markdown
+    fallback = meta(soup, "og:description", "description")
+    return trim_markdown(fallback) if fallback else ""
 
 
 # Titles of bot checks and login walls served instead of the posting.
@@ -401,11 +453,19 @@ def extract_posting(content, url, charset=None):
     ):
         return Posting()
     posting = from_json_ld(soup)
+    board_posting = Posting()
     if board := board_for(url):
         name, parser = board
-        posting.merge(parser(soup))
+        board_posting = parser(soup)
+        board_posting.source = name
+        posting.merge(board_posting)
         posting.source = name
+        if board_posting.description_md:
+            posting.set_description_md(board_posting.description_md)
+    posting.merge(from_career_site(soup, url))
     posting.merge(from_metadata(soup))
-    if not posting.description:
-        posting.description = _main_text(soup)
+    if not posting.description_md:
+        posting.set_description_md(_main_text(soup))
+    elif not posting.description:
+        posting.description = plain_from_markdown(posting.description_md)
     return posting

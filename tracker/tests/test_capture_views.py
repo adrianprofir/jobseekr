@@ -41,7 +41,7 @@ def test_quick_add_prefills_the_form_from_the_posting(auth_client, serve_posting
     assert field_value(page, "company_name") == "Lindholm Analytics"
     assert field_value(page, "location") == "Aarhus"
     assert field_value(page, "source") == "LinkedIn"
-    assert "Are you a Senior Python Engineer" in field_value(page, "posting_text")
+    assert "Are you a Senior Python Engineer" in field_value(page, "posting_markdown")
     # Nothing is saved until the form is submitted.
     assert not Application.objects.exists()
     assert not Company.objects.exists()
@@ -62,7 +62,7 @@ def test_reviewed_form_saves_the_ad_copy(auth_client, serve_posting):
             "location": field_value(page, "location"),
             "source": field_value(page, "source"),
             "status": "applied",
-            "posting_text": field_value(page, "posting_text"),
+            "posting_markdown": field_value(page, "posting_markdown"),
         },
     )
 
@@ -72,6 +72,7 @@ def test_reviewed_form_saves_the_ad_copy(auth_client, serve_posting):
     assert application.company.name == "Kestrel Sports"
     assert application.source == "The Hub"
     assert "Kestrel Sports is building the sports and community layer" in application.posting_text
+    assert "Kestrel Sports is building" in application.posting_markdown
     assert application.posting_text_saved_at is not None
 
 
@@ -92,7 +93,7 @@ def test_failed_fetch_explains_and_leaves_manual_entry(auth_client):
 
     assert "Could not fill in the form from the link." in page
     assert "Network access is disabled in tests." in page
-    assert "paste the ad text into" in page
+    assert "paste the ad into" in page
     assert field_value(page, "posting_url") == "https://jobs.example/42"
 
     response = auth_client.post(
@@ -102,7 +103,7 @@ def test_failed_fetch_explains_and_leaves_manual_entry(auth_client):
             "company_name": "Initech",
             "role_title": "Developer",
             "status": "applied",
-            "posting_text": "Pasted by hand.",
+            "posting_markdown": "Pasted by hand.",
         },
     )
     assert response.status_code == 302
@@ -205,10 +206,95 @@ def test_edit_fetch_fills_only_empty_fields_of_an_existing_application(
     assert field_value(page, "role_title") == "Backend Engineer"
     assert field_value(page, "company_name") == "Acme"
     assert field_value(page, "location") == "Aarhus"
-    assert "Are you a Senior Python Engineer" in field_value(page, "posting_text")
+    assert "Are you a Senior Python Engineer" in field_value(page, "posting_markdown")
     assert "You already track this posting" not in page
     application.refresh_from_db()
-    assert application.posting_text == ""
+    assert application.posting_markdown == ""
+
+
+def test_get_fetch_replaces_existing_ad_copy(auth_client, serve_posting, application):
+    serve_posting("linkedin-dk.html")
+    application.posting_url = LINKEDIN
+    application.posting_markdown = "Old ad copy"
+    application.posting_text = "Old ad copy"
+    application.save()
+
+    page = auth_client.get(
+        reverse("application-edit", args=[application.pk]), {"fetch": "1"}
+    ).content.decode()
+
+    assert "Old ad copy" not in field_value(page, "posting_markdown")
+    assert "Senior Python Engineer" in field_value(page, "posting_markdown")
+
+
+def test_post_fetch_keeps_existing_ad_copy(auth_client, serve_posting, application):
+    serve_posting("linkedin-dk.html")
+    application.posting_url = LINKEDIN
+    application.posting_markdown = "Old ad copy"
+    application.posting_text = "Old ad copy"
+    application.save()
+
+    page = auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "fetch": "1",
+            "posting_url": LINKEDIN,
+            "company_name": "Acme",
+            "role_title": application.role_title,
+            "status": application.status,
+            "posting_markdown": "Old ad copy",
+        },
+    ).content.decode()
+
+    assert field_value(page, "posting_markdown") == "Old ad copy"
+
+
+def test_unrelated_edit_keeps_very_long_posting_copy(auth_client, application):
+    long_copy = "x" * 60_000
+    application.posting_markdown = long_copy
+    application.posting_text = long_copy
+    application.save()
+    auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "posting_url": application.posting_url,
+            "company_name": "Acme",
+            "role_title": application.role_title,
+            "status": application.status,
+            "cv": application.cv.pk,
+            "posting_markdown": long_copy,
+            "notes": "Only notes changed",
+        },
+    )
+
+    application.refresh_from_db()
+    assert len(application.posting_markdown) == 60_000
+    assert application.notes == "Only notes changed"
+
+
+def test_rich_paste_field_is_wired_on_the_form(auth_client, application):
+    page = auth_client.get(reverse("application-edit", args=[application.pk])).content.decode()
+
+    assert "data-posting-paste-html" in page
+
+
+def test_rich_paste_converts_html_on_save(auth_client, application):
+    auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "posting_url": application.posting_url,
+            "company_name": "Acme",
+            "role_title": application.role_title,
+            "status": application.status,
+            "cv": application.cv.pk,
+            "posting_markdown": "",
+            "posting_paste_html": "<p><strong>Senior</strong> engineer</p>",
+        },
+    )
+
+    application.refresh_from_db()
+    assert "**Senior**" in application.posting_markdown
+    assert "engineer" in application.posting_markdown
 
 
 def test_editing_the_ad_copy_is_recorded(auth_client, application):
@@ -218,7 +304,7 @@ def test_editing_the_ad_copy_is_recorded(auth_client, application):
         "role_title": application.role_title,
         "status": application.status,
         "cv": application.cv.pk,
-        "posting_text": "We are hiring.",
+        "posting_markdown": "We are hiring.",
     }
     auth_client.post(reverse("application-edit", args=[application.pk]), data)
 
@@ -229,14 +315,16 @@ def test_editing_the_ad_copy_is_recorded(auth_client, application):
 
 
 def test_detail_shows_the_saved_ad(auth_client, application):
-    application.posting_text = "Line one\nLine two"
+    application.posting_markdown = "Line one\n\nLine two"
+    application.posting_text = "Line one Line two"
     application.posting_text_saved_at = timezone.now()
     application.save()
 
     page = auth_client.get(application.get_absolute_url()).content.decode()
 
     assert "Show the saved copy" in page
-    assert "Line one\nLine two" in page
+    assert "Line one" in page
+    assert "Line two" in page
 
 
 def test_detail_offers_to_fetch_a_missing_ad_copy(auth_client, application):

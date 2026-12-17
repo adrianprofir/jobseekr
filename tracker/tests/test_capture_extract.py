@@ -88,10 +88,10 @@ def test_linkedin_description_is_unescaped_into_paragraphs_and_bullets():
     posting = extract("linkedin-dk.html", "https://dk.linkedin.com/jobs/view/1")
 
     assert posting.description.startswith("Are you a Senior Python Engineer")
-    assert "&lt;" not in posting.description
-    assert "<strong>" not in posting.description
-    assert "\n- " in posting.description
-    assert "\n\n\n" not in posting.description
+    assert "&lt;" not in posting.description_md
+    assert "**Are you a Senior Python Engineer" in posting.description_md
+    assert "\n- " in posting.description_md
+    assert "\n\n\n" not in posting.description_md
 
 
 def test_jobindex_ad_text_leaves_out_the_repeated_title_and_location():
@@ -104,13 +104,9 @@ def test_jobindex_ad_text_leaves_out_the_repeated_title_and_location():
 def test_page_text_is_used_when_there_is_no_structured_description():
     posting = extract("career-page-opengraph.html", "https://nordlys.example/jobs/1")
 
-    assert posting.description == (
-        "Platform Engineer\n\n"
-        "Join the team running our grid analytics platform.\n\n"
-        "What you will do\n\n"
-        "- Run Kubernetes clusters\n"
-        "- Automate everything you can"
-    )
+    assert "Platform Engineer" in posting.description_md
+    assert "Run Kubernetes clusters" in posting.description_md
+    assert "- Automate everything you can" in posting.description_md
 
 
 def test_page_without_a_posting_is_empty():
@@ -126,6 +122,7 @@ def test_career_site_without_structured_data_still_gives_a_title_and_text():
 
     assert "Junior Python Developer" in posting.role_title
     assert "Tidewater Imaging is seeking a Junior Python Developer" in posting.description
+    assert posting.source == "Emply"
 
 
 def json_ld_page(data):

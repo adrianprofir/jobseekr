@@ -62,11 +62,17 @@ def week(company):
     )
     status_event(rejected, Status.REJECTED, at(MONDAY + timedelta(days=6), 23))
     late = Application.objects.create(
-        owner=globex.owner, company=globex, role_title="Next week reply"
+        owner=globex.owner,
+        company=globex,
+        role_title="Next week reply",
+        status=Status.REJECTED,
     )
     status_event(late, Status.REJECTED, at(MONDAY + timedelta(days=7), 0))
     withdrawn = Application.objects.create(
-        owner=globex.owner, company=globex, role_title="Withdrew"
+        owner=globex.owner,
+        company=globex,
+        role_title="Withdrew",
+        status=Status.WITHDRAWN,
     )
     status_event(withdrawn, Status.WITHDRAWN, at(MONDAY + timedelta(days=2)))
     return applied

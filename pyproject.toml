@@ -12,6 +12,7 @@ dependencies = [
     "beautifulsoup4>=4.15",
     "django>=6.1,<6.2",
     "gunicorn>=26.2",
+    "markdown>=3.7",
     "psycopg[binary]>=3.3",
     "urllib3>=2.8",
     "whitenoise>=6.12",

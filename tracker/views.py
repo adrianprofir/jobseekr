@@ -80,6 +80,7 @@ def application_list(request):
             | Q(contact_name__icontains=query)
             | Q(source__icontains=query)
             | Q(notes__icontains=query)
+            | Q(posting_text__icontains=query)
         )
     status_counts = dict(
         applications.order_by()
@@ -191,7 +192,7 @@ CAPTURED_FIELDS = {
     "work_mode": "work mode",
     "salary": "salary",
     "source": "source",
-    "posting_text": "a copy of the ad",
+    "posting_markdown": "a copy of the ad",
 }
 FILE_FIELDS = {"new_cv", "new_cover_letter"}
 
@@ -219,7 +220,7 @@ def _captured_values(owner, posting):
         "work_mode": posting.work_mode,
         "salary": posting.salary,
         "source": posting.source,
-        "posting_text": posting.description,
+        "posting_markdown": posting.description_md or posting.description,
     }
 
 
@@ -232,7 +233,7 @@ def _duplicates(owner, url, exclude_pk=None):
     )
 
 
-def _capture_form(owner, url, initial=None, instance=None):
+def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=False):
     """An unsaved form with the blank fields filled in from the posting at `url`.
 
     Nothing is saved: the user reviews the values and submits the form.
@@ -250,7 +251,10 @@ def _capture_form(owner, url, initial=None, instance=None):
     current = ApplicationForm(initial=initial, instance=instance, owner=owner)
     if result.posting:
         for name, value in _captured_values(owner, result.posting).items():
-            if value and not current[name].value():
+            if not value:
+                continue
+            replace = refresh_posting and name == "posting_markdown"
+            if replace or not current[name].value():
                 initial[name] = value
                 capture.filled.append(CAPTURED_FIELDS[name])
     elif (source := board_name(result.url)) and not current["source"].value():
@@ -311,7 +315,12 @@ def application_edit(request, pk):
     if request.method == "POST":
         form, capture = _capture_from_post(request, instance=application)
     elif request.GET.get("fetch") and application.posting_url:
-        form, capture = _capture_form(request.user, application.posting_url, instance=application)
+        form, capture = _capture_form(
+            request.user,
+            application.posting_url,
+            instance=application,
+            refresh_posting=True,
+        )
     else:
         form = ApplicationForm(instance=application, owner=request.user)
     return render(

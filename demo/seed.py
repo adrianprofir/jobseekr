@@ -433,9 +433,10 @@ def _seed_application(user, spec, companies, documents, today):
         cv=documents.get(spec.get("cv")),
         cover_letter=documents.get(spec.get("letter")),
         notes=spec.get("notes", ""),
-        posting_text=AD.format(company=company.name, role=spec["role_title"])
-        if spec.get("ad")
-        else "",
+        posting_markdown=(
+            ad := AD.format(company=company.name, role=spec["role_title"]) if spec.get("ad") else ""
+        ),
+        posting_text=ad.replace("\n", " ") if ad else "",
     )
     created_at = _at(today, started, hour=9)
     first_status = spec["history"][0][2] if spec["history"] and spec["history"][0][2] else None
@@ -464,5 +465,5 @@ def _seed_application(user, spec, companies, documents, today):
     Application.objects.filter(pk=application.pk).update(
         created_at=created_at,
         updated_at=events[-1].created_at,
-        posting_text_saved_at=created_at if application.posting_text else None,
+        posting_text_saved_at=created_at if application.posting_markdown else None,
     )

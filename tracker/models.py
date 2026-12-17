@@ -217,10 +217,16 @@ class Application(models.Model):
         limit_choices_to={"kind": Document.Kind.COVER_LETTER},
     )
     notes = models.TextField(blank=True)
-    posting_text = models.TextField(
+    posting_markdown = models.TextField(
         "copy of the job ad",
         blank=True,
-        help_text="The ad text, kept so you can still read it after the posting is taken down.",
+        help_text=(
+            "Markdown copy of the ad, kept so you can read it after the posting is taken down."
+        ),
+    )
+    posting_text = models.TextField(
+        blank=True,
+        help_text="Plain-text search index for the saved ad copy.",
     )
     posting_text_saved_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
