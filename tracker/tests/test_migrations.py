@@ -119,3 +119,17 @@ def test_existing_data_owner_must_name_an_account(migrate, monkeypatch):
 
     with pytest.raises(CommandError, match="EXISTING_DATA_OWNER is 'nobody', but there is no"):
         latest(migrate)
+
+
+def test_written_document_bodies_lose_their_crlf_line_endings(migrate):
+    apps = migrate([("tracker", "0008_authored_sent_format")])
+    user = apps.get_model("auth", "User").objects.create(username="writer")
+    authored = apps.get_model("tracker", "AuthoredDocument")
+    old = authored.objects.create(owner=user, kind="cv", name="Old", body="# A\r\n\r\n- one\r\n")
+    mixed = authored.objects.create(owner=user, kind="cv", name="Mixed", body="a\rb\r\nc\nd")
+
+    apps = migrate([("tracker", "0009_authored_body_newlines")])
+    authored = apps.get_model("tracker", "AuthoredDocument")
+
+    assert authored.objects.get(pk=old.pk).body == "# A\n\n- one\n"
+    assert authored.objects.get(pk=mixed.pk).body == "a\nb\nc\nd"

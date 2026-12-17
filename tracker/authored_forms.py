@@ -76,5 +76,4 @@ class ExportStyleTemplateForm(forms.Form):
     file = forms.FileField(
         validators=[validate_document_file],
         widget=forms.ClearableFileInput(attrs={"accept": ".docx"}),
-        help_text="Upload your current CV as Word once; exports will reuse its fonts and headings.",
     )

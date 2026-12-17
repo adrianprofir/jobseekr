@@ -202,6 +202,12 @@ class AuthoredDocument(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        # Browsers post textareas with CRLF while the autosave sends LF; store one form
+        # so the diff against a base never shows identical lines as changed.
+        self.body = self.body.replace("\r\n", "\n").replace("\r", "\n")
+        super().save(*args, **kwargs)
+
     def get_absolute_url(self):
         if self.application_id is None:
             return reverse("authored-edit", args=[self.pk])
