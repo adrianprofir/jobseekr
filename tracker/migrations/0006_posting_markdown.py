@@ -19,7 +19,9 @@ class Migration(migrations.Migration):
             name="posting_markdown",
             field=models.TextField(
                 blank=True,
-                help_text="Markdown copy of the ad, kept so you can still read it after the posting is taken down.",
+                help_text=(
+                    "Markdown copy of the ad, kept so you can read it after the posting is taken down."
+                ),
                 verbose_name="copy of the job ad",
             ),
         ),
