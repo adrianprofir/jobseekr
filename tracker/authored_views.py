@@ -10,8 +10,18 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .authored_export import ExportError, export_markdown, export_markdown_to_docx
-from .authored_forms import AuthoredDocumentForm, CopyFromBaseForm, ExportStyleTemplateForm
-from .authored_freeze import freeze_authored_document
+from .authored_forms import (
+    AuthoredDocumentForm,
+    CopyFromBaseForm,
+    ExportStyleTemplateForm,
+    MarkSentForm,
+)
+from .authored_freeze import (
+    FreezeError,
+    existing_application_attachment,
+    freeze_authored_document,
+)
+from .authored_limits import assert_demo_may_copy
 from .models import Application, AuthoredDocument, ExportStyleTemplate
 
 
@@ -152,10 +162,14 @@ def _export_response(document, fmt: str, owner):
 @require_GET
 def authored_export(request, pk, fmt):
     document = get_object_or_404(AuthoredDocument.objects.filter(owner=request.user), pk=pk)
-    if document.is_frozen and fmt == "docx" and document.frozen_docx:
-        return _frozen_file(document.frozen_docx, "docx")
-    if document.is_frozen and fmt == "pdf" and document.frozen_pdf:
-        return _frozen_file(document.frozen_pdf, "pdf")
+    if document.is_frozen:
+        if fmt != document.sent_format:
+            raise Http404("This document was sent in a different format.")
+        if fmt == AuthoredDocument.SentFormat.DOCX and document.frozen_docx:
+            return _frozen_file(document.frozen_docx, "docx")
+        if fmt == AuthoredDocument.SentFormat.PDF and document.frozen_pdf:
+            return _frozen_file(document.frozen_pdf, "pdf")
+        raise Http404("The exported file is missing from storage.")
     return _export_response(document, fmt, request.user)
 
 
@@ -188,6 +202,7 @@ def authored_style_template(request):
         if not upload.name.lower().endswith(".docx"):
             messages.error(request, "Upload a Word (.docx) file.")
         else:
+            old_path = existing.file.name if existing and existing.file.name else None
             template, _created = ExportStyleTemplate.objects.update_or_create(
                 owner=request.user,
                 defaults={
@@ -195,8 +210,13 @@ def authored_style_template(request):
                     "original_filename": upload.name,
                 },
             )
-            if existing and existing.pk != template.pk:
-                existing.delete()
+            if old_path and old_path != template.file.name:
+                storage = template.file.storage
+
+                def drop_old():
+                    storage.delete(old_path)
+
+                transaction.on_commit(drop_old)
             messages.success(request, "Export style template saved.")
             return redirect("authored-hub")
     return render(
@@ -227,6 +247,7 @@ def application_authored_list(request, application_pk):
 @transaction.atomic
 def application_authored_copy(request, application_pk):
     application = _application_authored(request.user, application_pk)
+    assert_demo_may_copy(request.user, application)
     form = CopyFromBaseForm(request.POST, owner=request.user, application=application)
     if not form.is_valid():
         messages.error(request, "Pick a base document.")
@@ -291,17 +312,54 @@ def authored_application_edit(request, application_pk, pk):
     )
 
 
-@require_POST
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def authored_mark_sent(request, application_pk, pk):
     application = _application_authored(request.user, application_pk)
-    document = get_object_or_404(application.authored_documents, pk=pk)
-    try:
-        freeze_authored_document(document)
-    except ExportError as exc:
-        messages.error(request, str(exc))
-    else:
-        messages.success(request, f"Marked {document.name} as sent and froze the exported files.")
-    return redirect("application-detail", pk=application.pk)
+    document = get_object_or_404(application.authored_documents.select_for_update(), pk=pk)
+    if document.is_frozen:
+        messages.info(request, "This document is already marked sent.")
+        return redirect("application-detail", pk=application.pk)
+
+    existing = existing_application_attachment(application, document.kind)
+    form = MarkSentForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        replace = form.cleaned_data["replace_attachment"]
+        attach = False if existing and not replace else existing is None or replace
+        try:
+            freeze_authored_document(
+                document,
+                fmt=form.cleaned_data["fmt"],
+                attach_to_application=attach,
+            )
+        except FreezeError as exc:
+            messages.error(request, str(exc))
+            return redirect(
+                "authored-application-edit",
+                application_pk=application.pk,
+                pk=document.pk,
+            )
+        messages.success(request, f"Marked {document.name} as sent.")
+        if existing and not attach:
+            messages.info(
+                request,
+                "The frozen file is saved on this document; the application's existing "
+                "attachment was left unchanged.",
+            )
+        return redirect("application-detail", pk=application.pk)
+
+    if request.method == "POST":
+        messages.error(request, "Pick the format you sent.")
+    return render(
+        request,
+        "tracker/authored_mark_sent.html",
+        {
+            "application": application,
+            "document": document,
+            "form": form if form.is_bound else MarkSentForm(),
+            "existing_attachment": existing,
+        },
+    )
 
 
 @require_http_methods(["GET", "POST"])
@@ -331,12 +389,21 @@ def _save_json(request, document):
         return JsonResponse({"ok": False, "error": "invalid"}, status=400)
     body = payload.get("body", "")
     name = payload.get("name")
+    client_revision = payload.get("revision")
+    if client_revision:
+        document.refresh_from_db(fields=["updated_at"])
+        if document.updated_at.isoformat() != client_revision:
+            return JsonResponse({"ok": False, "error": "stale"}, status=409)
     if settings.DEMO_MODE and len(body) > settings.SANDBOX_MAX_AUTHORED_BODY_CHARS:
         return JsonResponse({"ok": False, "error": "too_long"}, status=400)
-    document.body = body
-    update_fields = ["body", "updated_at"]
-    if name is not None and document.is_base:
+    if name is not None:
         document.name = str(name)[:200]
-        update_fields.append("name")
-    document.save(update_fields=update_fields)
-    return JsonResponse({"ok": True, "saved_at": timezone.now().isoformat()})
+    document.body = body
+    document.save(update_fields=["name", "body", "updated_at"])
+    return JsonResponse(
+        {
+            "ok": True,
+            "saved_at": timezone.now().isoformat(),
+            "revision": document.updated_at.isoformat(),
+        }
+    )

@@ -1,9 +1,16 @@
 """Written Markdown documents, diffs, export and send snapshots."""
 
-import pytest
-from django.urls import reverse
 
-from tracker.models import AuthoredDocument, Document
+import pytest
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from tracker.authored_export import ExportError
+from tracker.models import AuthoredDocument, Document, Status
 
 pytestmark = pytest.mark.django_db
 
@@ -65,7 +72,7 @@ def test_copy_tailored_and_diff(auth_client, user, application, base_doc):
     assert "diff-left-text" in response.content.decode()
 
 
-def test_mark_sent_freezes_and_links_library(auth_client, application, base_doc, export_stub):
+def test_mark_sent_freezes_pdf_and_links_library(auth_client, application, base_doc, export_stub):
     copy = AuthoredDocument.objects.create(
         owner=application.owner,
         application=application,
@@ -76,13 +83,195 @@ def test_mark_sent_freezes_and_links_library(auth_client, application, base_doc,
     )
     response = auth_client.post(
         reverse("authored-mark-sent", args=[application.pk, copy.pk]),
+        {"fmt": AuthoredDocument.SentFormat.PDF},
     )
     assert response.status_code == 302
     copy.refresh_from_db()
     assert copy.is_frozen
+    assert copy.sent_format == AuthoredDocument.SentFormat.PDF
+    assert copy.frozen_pdf.name
     application.refresh_from_db()
     assert application.cv_id is not None
-    assert Document.objects.filter(pk=application.cv_id).exists()
+    sent = Document.objects.get(pk=application.cv_id)
+    assert sent.original_filename.endswith(".pdf")
+
+
+def test_frozen_download_serves_stored_file_not_rerender(
+    auth_client, application, base_doc, monkeypatch
+):
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="Tailored CV",
+        body=SAMPLE_MD,
+        frozen_body=SAMPLE_MD,
+        frozen_at=timezone.now(),
+        sent_format=AuthoredDocument.SentFormat.PDF,
+    )
+    copy.frozen_pdf.save("frozen.pdf", ContentFile(PDF), save=True)
+
+    def fail_export(*_a, **_k):
+        raise ExportError("should not run")
+
+    monkeypatch.setattr("tracker.authored_export.export_markdown", fail_export)
+    response = auth_client.get(reverse("authored-export", args=[copy.pk, "pdf"]))
+    assert response.status_code == 200
+    assert response.content == PDF
+
+
+def test_status_change_does_not_auto_freeze(auth_client, application, base_doc, export_stub):
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="Draft CV",
+        body=SAMPLE_MD,
+    )
+    application.cv = None
+    application.status = Status.WISHLIST
+    application.save()
+    response = auth_client.post(
+        reverse("application-status", args=[application.pk]),
+        {"status": Status.APPLIED, "note": ""},
+    )
+    assert response.status_code == 302
+    copy.refresh_from_db()
+    assert not copy.is_frozen
+    application.refresh_from_db()
+    assert application.cv_id is None
+
+
+def test_mark_sent_without_replace_keeps_existing_cv(
+    auth_client, application, base_doc, export_stub, user, cv
+):
+    existing = cv
+    application.cv = existing
+    application.save()
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="New draft",
+        body=SAMPLE_MD,
+    )
+    response = auth_client.post(
+        reverse("authored-mark-sent", args=[application.pk, copy.pk]),
+        {"fmt": AuthoredDocument.SentFormat.PDF},
+    )
+    assert response.status_code == 302
+    application.refresh_from_db()
+    assert application.cv_id == existing.pk
+
+
+def test_mark_sent_export_failure_is_visible(auth_client, application, base_doc, monkeypatch):
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="Tailored CV",
+        body=SAMPLE_MD,
+    )
+
+    def fail(*_a, **_k):
+        raise ExportError("converter missing")
+
+    monkeypatch.setattr("tracker.authored_freeze.export_markdown", fail)
+    response = auth_client.post(
+        reverse("authored-mark-sent", args=[application.pk, copy.pk]),
+        {"fmt": AuthoredDocument.SentFormat.PDF},
+    )
+    assert response.status_code == 302
+    copy.refresh_from_db()
+    assert not copy.is_frozen
+
+
+def test_editor_save_persists_name(auth_client, application, base_doc):
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="Original",
+        body="original body",
+    )
+    url = reverse("authored-application-edit", args=[application.pk, copy.pk])
+    response = auth_client.post(
+        url,
+        {
+            "kind": AuthoredDocument.Kind.CV,
+            "name": "Renamed",
+            "body": "changed body",
+        },
+    )
+    assert response.status_code == 302
+    copy.refresh_from_db()
+    assert copy.name == "Renamed"
+    assert copy.body == "changed body"
+
+
+@override_settings(DEMO_MODE=True, SANDBOX_MAX_AUTHORED_COPIES_PER_APPLICATION=1)
+def test_demo_limits_tailored_copies(auth_client, application, base_doc):
+    AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=base_doc.kind,
+        name="First copy",
+        body=base_doc.body,
+    )
+    response = auth_client.post(
+        reverse("application-authored-copy", args=[application.pk]),
+        {"base": base_doc.pk},
+    )
+    assert response.status_code == 403
+
+
+def test_replace_style_template_deletes_old_file(auth_client, user, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    upload1 = SimpleUploadedFile("style1.docx", DOCX, content_type="application/octet-stream")
+    response = auth_client.post(reverse("authored-style"), {"file": upload1})
+    assert response.status_code == 302
+    template = user.export_style_template
+    first_path = template.file.name
+
+    upload2 = SimpleUploadedFile(
+        "style2.docx", DOCX + b"2", content_type="application/octet-stream"
+    )
+    auth_client.post(reverse("authored-style"), {"file": upload2})
+    assert not default_storage.exists(first_path)
+
+
+def test_csp_header_on_authenticated_page(auth_client):
+    response = auth_client.get(reverse("authored-hub"))
+    assert "Content-Security-Policy" in response.headers
+    assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+
+
+def test_autosave_stale_revision_rejected(auth_client, application, base_doc):
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=AuthoredDocument.Kind.CV,
+        name="Copy",
+        body="one",
+    )
+    revision = copy.updated_at.isoformat()
+    url = reverse("authored-application-edit", args=[application.pk, copy.pk])
+    copy.body = "two"
+    copy.save()
+    response = auth_client.post(
+        url,
+        data=f'{{"body": "stale write", "revision": "{revision}"}}',
+        content_type="application/json",
+        HTTP_X_REQUESTED_WITH="save",
+    )
+    assert response.status_code == 409
 
 
 def test_other_user_gets_404(auth_client, user, django_user_model, base_doc):

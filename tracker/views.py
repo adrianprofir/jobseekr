@@ -367,12 +367,23 @@ def application_status(request, pk):
     )
     form = StatusForm(request.POST)
     if form.is_valid():
+        old_status = application.status
         old_label = application.get_status_display()
         if application.change_status(form.cleaned_data["status"], form.cleaned_data["note"]):
             logger.info(
                 "Application %s status %s -> %s", application.pk, old_label, application.status
             )
             messages.success(request, f"Status changed to {application.get_status_display()}.")
+            if (
+                old_status == Status.WISHLIST
+                and application.status != Status.WISHLIST
+                and application.authored_documents.filter(frozen_at__isnull=True).exists()
+            ):
+                messages.info(
+                    request,
+                    "Some tailored written documents are not marked sent yet. "
+                    "Open them and choose Mark as sent when you have exported what you sent.",
+                )
         else:
             messages.info(request, "Status unchanged.")
     else:

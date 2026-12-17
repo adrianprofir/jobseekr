@@ -151,6 +151,10 @@ class AuthoredDocument(models.Model):
         COVER_LETTER = "cover_letter", "Cover letter"
         OTHER = "other", "Other"
 
+    class SentFormat(models.TextChoices):
+        DOCX = "docx", "Word"
+        PDF = "pdf", "PDF"
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authored_documents"
     )
@@ -180,6 +184,7 @@ class AuthoredDocument(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     frozen_at = models.DateTimeField(null=True, blank=True)
     frozen_body = models.TextField(blank=True)
+    sent_format = models.CharField(max_length=4, choices=SentFormat.choices, blank=True)
     frozen_docx = models.FileField(upload_to=document_upload_to, blank=True)
     frozen_pdf = models.FileField(upload_to=document_upload_to, blank=True)
     sent_document = models.ForeignKey(
@@ -402,17 +407,12 @@ class Application(models.Model):
             self.date_applied = date_applied
             update_fields.append("date_applied")
         self.save(update_fields=update_fields)
-        event = self.events.create(
+        return self.events.create(
             kind=ApplicationEvent.Kind.STATUS,
             from_status=old_status,
             to_status=new_status,
             message=note,
         )
-        if old_status == Status.WISHLIST and new_status != Status.WISHLIST:
-            from .authored_freeze import freeze_application_authored_on_applied
-
-            freeze_application_authored_on_applied(self)
-        return event
 
     @transaction.atomic
     def complete_follow_up(self):

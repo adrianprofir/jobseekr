@@ -19,6 +19,8 @@ class AuthoredDocumentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.owner = owner
         self.is_base = is_base
+        if self.instance.pk:
+            self.fields["kind"].widget = forms.HiddenInput()
         limit_demo_text(self)
         if "body" in self.fields and settings.DEMO_MODE:
             limit = settings.SANDBOX_MAX_AUTHORED_BODY_CHARS
@@ -55,6 +57,19 @@ class CopyFromBaseForm(forms.Form):
         self.fields["base"].queryset = AuthoredDocument.objects.filter(
             owner=owner, application__isnull=True
         )
+
+
+class MarkSentForm(forms.Form):
+    fmt = forms.ChoiceField(
+        label="File sent",
+        choices=AuthoredDocument.SentFormat.choices,
+        widget=forms.RadioSelect,
+        initial=AuthoredDocument.SentFormat.PDF,
+    )
+    replace_attachment = forms.BooleanField(
+        label="Replace the CV or cover letter already recorded for this application",
+        required=False,
+    )
 
 
 class ExportStyleTemplateForm(forms.Form):

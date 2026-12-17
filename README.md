@@ -422,7 +422,7 @@ All settings come from environment variables; see `.env.example` for defaults an
 | `SANDBOX_LIFETIME_HOURS`, `SANDBOX_MAX_ACTIVE` | Demo only: hours before a sandbox is deleted (24), and how many may exist at once (100). |
 | `SANDBOX_RATE_LIMIT`, `SANDBOX_RATE_WINDOW` | Demo only: sandboxes one visitor address may start (3) per window in seconds (3600). |
 | `SANDBOX_MAX_APPLICATIONS`, `SANDBOX_MAX_COMPANIES` | Demo only: what one sandbox may hold (200 applications, 100 companies). |
-| `SANDBOX_MAX_AUTHORED_BASE_DOCUMENTS`, `SANDBOX_MAX_AUTHORED_BODY_CHARS` | Demo only: base written documents per account (20) and Markdown length per document (30 000 characters). |
+| `SANDBOX_MAX_AUTHORED_BASE_DOCUMENTS`, `SANDBOX_MAX_AUTHORED_BODY_CHARS`, `SANDBOX_MAX_AUTHORED_COPIES_PER_APPLICATION` | Demo only: base written documents per account (20), Markdown length per document (30 000 characters), and tailored copies per application (5). |
 | `CLIENT_IP_HEADER` | Demo only: the request header holding the visitor's address, such as `CF-Connecting-IP`. Set it only behind a proxy that always sets it. Empty by default, which uses the connection's address. |
 | `DEMO_LOG_RETENTION_DAYS` | Demo only: how long your logs keep visitor addresses, as stated on the Try page (14). |
 | `MAIN_SITE_URL` | A site to link back to from a strip on top of every page. Empty by default (no strip). |
