@@ -260,7 +260,7 @@ def application_authored_copy(request, application_pk):
         application=application,
         source_base=base,
         kind=base.kind,
-        name=base.name,
+        name=f"{base.name} · {application.role_title}",
         body=base.body,
         copied_at=timezone.now(),
     )
@@ -389,7 +389,11 @@ def _save_json(request, document):
         payload = json.loads(request.body.decode("utf-8"))
     except json.JSONDecodeError, UnicodeDecodeError:
         return JsonResponse({"ok": False, "error": "invalid"}, status=400)
-    body = payload.get("body", "")
+    if "body" not in payload:
+        return JsonResponse({"ok": False, "error": "invalid"}, status=400)
+    body = payload.get("body")
+    if body is None or not isinstance(body, str):
+        return JsonResponse({"ok": False, "error": "invalid"}, status=400)
     name = payload.get("name")
     client_revision = payload.get("revision")
     if client_revision:

@@ -54,7 +54,40 @@ def test_create_base_and_open_editor(auth_client, user):
     document = AuthoredDocument.objects.get(owner=user, name="My CV")
     response = auth_client.get(reverse("authored-edit", args=[document.pk]))
     assert response.status_code == 200
-    assert "Markdown" in response.content.decode()
+    html = response.content.decode()
+    assert "Markdown" in html
+    assert "Jane Example" in html
+    assert "undefined" not in html.lower()
+
+
+def test_copy_names_tailored_document_after_application(auth_client, application, base_doc):
+    response = auth_client.post(
+        reverse("application-authored-copy", args=[application.pk]),
+        {"base": base_doc.pk},
+    )
+    assert response.status_code == 302
+    copy = AuthoredDocument.objects.get(application=application)
+    assert copy.name.endswith(application.role_title)
+    assert copy.name != base_doc.name
+
+
+def test_autosave_requires_body_field(auth_client, application, base_doc):
+    copy = AuthoredDocument.objects.create(
+        owner=application.owner,
+        application=application,
+        source_base=base_doc,
+        kind=base_doc.kind,
+        name="Copy",
+        body=SAMPLE_MD,
+    )
+    url = reverse("authored-application-edit", args=[application.pk, copy.pk])
+    response = auth_client.post(
+        url,
+        data='{"name": "x"}',
+        content_type="application/json",
+        HTTP_X_REQUESTED_WITH="save",
+    )
+    assert response.status_code == 400
 
 
 def test_copy_tailored_and_diff(auth_client, user, application, base_doc):

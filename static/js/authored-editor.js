@@ -10,6 +10,7 @@
   const csrf = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
   let revision = root.dataset.revision || "";
   let saveChain = Promise.resolve();
+  let editorDirty = false;
 
   function renderPreview() {
     if (!window.marked || !preview || !textarea) return;
@@ -29,8 +30,8 @@
   }
 
   function autosave() {
-    if (!autosaveUrl || !csrf) return Promise.resolve();
-    const payload = { body: textarea.value };
+    if (!autosaveUrl || !csrf || !editorDirty) return Promise.resolve();
+    const payload = { body: String(textarea.value) };
     if (nameInput) payload.name = nameInput.value;
     if (revision) payload.revision = revision;
     setStatus("Saving…");
@@ -76,16 +77,21 @@
   }
 
   textarea.addEventListener("input", () => {
+    editorDirty = true;
     renderPreview();
     scheduleSave();
   });
   if (nameInput) {
-    nameInput.addEventListener("input", scheduleSave);
+    nameInput.addEventListener("input", () => {
+      editorDirty = true;
+      scheduleSave();
+    });
   }
 
   root.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "s") {
       event.preventDefault();
+      editorDirty = true;
       flushSave();
     }
   });
@@ -96,6 +102,7 @@
       delete form.dataset.saveFlushed;
       return;
     }
+    editorDirty = true;
     event.preventDefault();
     flushSave().then(() => {
       form.dataset.saveFlushed = "1";
@@ -107,6 +114,7 @@
     link.addEventListener("click", (event) => {
       event.preventDefault();
       const href = link.getAttribute("href");
+      editorDirty = true;
       flushSave().then(() => {
         window.location.href = href;
       });
