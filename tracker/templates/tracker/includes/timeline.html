@@ -1,0 +1,21 @@
+{% for event in events %}
+<li class="event-{{ event.kind }}">
+  <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"j M Y, H:i" }}</time>
+  {% if event.kind == "status" %}
+  <strong>Status:</strong> {% if event.from_status %}{{ event.get_from_status_display }} &rarr; {% endif %}{{ event.get_to_status_display }}
+  {% elif event.kind == "created" %}
+  <strong>Created</strong>
+  {% elif event.kind == "edited" %}
+  <strong>Edited</strong>
+  {% elif event.kind == "follow_up" %}
+  <strong>Follow-up</strong>
+  {% elif event.kind == "files" %}
+  <strong>Files</strong>
+  {% else %}
+  <strong>Note</strong>
+  {% endif %}
+  {% if event.message %}<p class="message">{{ event.message }}</p>{% endif %}
+</li>
+{% empty %}
+<li class="muted">No history yet.</li>
+{% endfor %}

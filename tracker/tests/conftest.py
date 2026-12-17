@@ -36,8 +36,13 @@ def auth_client(client, user):
     return client
 
 
-def make_pdf(name="cv.pdf"):
-    return SimpleUploadedFile(name, PDF_BYTES, content_type="application/pdf")
+def make_pdf(name="cv.pdf", content=PDF_BYTES):
+    return SimpleUploadedFile(name, content, content_type="application/pdf")
+
+
+def other_pdf(name):
+    """A PDF whose content differs from `make_pdf`'s and from that of other names."""
+    return make_pdf(name, PDF_BYTES + b"% " + name.encode())
 
 
 def make_docx(name="letter.docx"):

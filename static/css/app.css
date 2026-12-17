@@ -84,6 +84,12 @@ main.container {
   margin-bottom: 1.25rem;
 }
 
+/* A long subtitle wraps beside the buttons instead of pushing them to a new row. */
+.page-head > div:first-child {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
 .page-head h1 {
   margin: 0;
 }
@@ -461,30 +467,6 @@ dl.facts dt {
 
 dl.facts dd {
   margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.doc-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--pico-muted-border-color);
-}
-
-.doc-row:first-of-type {
-  border-top: 0;
-}
-
-.doc-row .doc-meta {
-  min-width: 0;
-}
-
-.doc-row .doc-meta small {
-  display: block;
-  color: var(--pico-muted-color);
   overflow-wrap: anywhere;
 }
 
@@ -1034,19 +1016,63 @@ a.danger-link {
   }
 }
 
-/* Keep the CV and cover letter tables aligned with each other. */
+/* Keep the tables of each kind aligned with each other. The date and the actions do
+   not wrap, so their columns are as wide as they need on any screen. */
 .doc-table {
   table-layout: fixed;
-  min-width: 36rem;
+  min-width: 54rem;
 }
 
-.doc-table th:nth-child(1) { width: 40%; }
-.doc-table th:nth-child(2) { width: 15%; }
-.doc-table th:nth-child(3) { width: 30%; }
-.doc-table th:nth-child(4) { width: 15%; }
+.doc-table th:nth-child(1) { width: 36%; }
+.doc-table th:nth-child(2) { width: 9rem; }
+.doc-table th:nth-child(3) { width: auto; }
+.doc-table th:nth-child(4) { width: 12rem; }
 
 .doc-table td {
   overflow-wrap: anywhere;
+}
+
+.plain-links,
+.plain-links li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* On a phone each document is a block, so what it is attached to is in view. */
+@media (max-width: 640px) {
+  .library-table {
+    min-width: 0;
+  }
+
+  .library-table thead {
+    display: none;
+  }
+
+  .library-table,
+  .library-table tbody,
+  .library-table tr,
+  .library-table td {
+    display: block;
+  }
+
+  .library-table tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+  }
+
+  .library-table.striped tbody tr:nth-child(n) td {
+    padding: 0.15rem 0;
+    border: 0;
+    background: none;
+  }
+
+  .library-table td[data-label]::before {
+    content: attr(data-label) " ";
+    vertical-align: baseline;
+    color: var(--pico-muted-color);
+    font-size: 0.85rem;
+  }
 }
 
 /* Written Markdown editor */
@@ -1164,6 +1190,10 @@ a.danger-link {
   font-size: 0.9rem;
 }
 
+.warn-inline p {
+  margin: 0;
+}
+
 .editor-hint {
   font-size: 0.875rem;
   margin-top: 0;
@@ -1240,5 +1270,308 @@ a.danger-link {
   .authored-editor-panes,
   .authored-diff .diff-columns {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Files attached to an application */
+.file-list,
+.file-queue,
+.file-picker ul {
+  margin: 0;
+  padding: 0;
+}
+
+.file-list li,
+.file-queue li,
+.file-picker li {
+  list-style: none;
+}
+
+/* The name shares its line with the actions; the facts below have the full width. */
+.files {
+  container-type: inline-size;
+}
+
+.file-row {
+  display: grid;
+  grid-template: "name actions" auto "facts facts" auto / minmax(0, 1fr) auto;
+  gap: 0.3rem 1rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--pico-muted-border-color);
+}
+
+.file-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.file-name {
+  grid-area: name;
+  justify-self: start;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.file-name:hover {
+  text-decoration: underline;
+}
+
+/* Wraps between the facts, never inside one; only a very long file name is cut short. */
+.file-facts {
+  grid-area: facts;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.9rem;
+  color: var(--pico-muted-color);
+  font-size: 0.85rem;
+}
+
+.file-facts > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-kind {
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: var(--pico-muted-border-color);
+  color: var(--pico-color);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.file-kind-sent {
+  background: none;
+  color: var(--jt-status-offer);
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-weight: 600;
+}
+
+.file-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.file-actions form {
+  margin: 0;
+}
+
+/* A form button that reads as one more link in a row of links. */
+.file-actions button,
+button.link-button {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--pico-primary);
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+}
+
+.file-actions button.danger-link {
+  color: var(--pico-del-color);
+}
+
+.file-actions button:focus-visible,
+button.link-button:focus-visible {
+  outline: 2px solid var(--pico-primary-focus);
+  outline-offset: 2px;
+}
+
+.files-status {
+  outline: none;
+}
+
+.files-status:not(:empty) {
+  margin: 0.75rem 0 0;
+  padding: 0.45rem 0.75rem;
+  border-left: 3px solid var(--jt-status-offer);
+  background: var(--pico-card-sectioning-background-color);
+  font-size: 0.9rem;
+}
+
+.files-status.is-error {
+  border-left-color: var(--pico-del-color);
+}
+
+.file-upload {
+  margin: 1rem 0 0;
+}
+
+.file-upload.is-enhanced .file-drop {
+  position: relative;
+  padding: 1rem;
+  border: 1px dashed var(--pico-form-element-border-color);
+  border-radius: var(--pico-border-radius);
+  text-align: center;
+}
+
+/* The input itself covers the area, so a click or a drop anywhere on it works. */
+.file-upload.is-enhanced input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-upload.is-enhanced .file-drop:has(input:focus-visible) {
+  outline: 2px solid var(--pico-primary-focus);
+  outline-offset: 2px;
+}
+
+.file-upload.is-enhanced .file-drop:hover,
+.files.is-dragging .file-drop {
+  border-color: var(--pico-primary);
+}
+
+.files.is-dragging .file-drop {
+  background: color-mix(in srgb, var(--pico-primary) 12%, transparent);
+}
+
+.file-upload .file-drop.is-busy {
+  opacity: 0.5;
+}
+
+.file-drop label {
+  margin: 0;
+}
+
+.file-upload.is-enhanced .file-drop-choose {
+  color: var(--pico-primary);
+  text-decoration: underline;
+}
+
+.file-drop small {
+  margin: 0;
+}
+
+.file-queue li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.file-queue + .actions {
+  margin-top: 0.75rem;
+}
+
+.file-queue-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.file-queue-head button.link-button {
+  flex: none;
+  align-self: flex-start;
+  font-size: 0.9rem;
+}
+
+.file-queue-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0 0.75rem;
+  margin-top: 0.4rem;
+}
+
+.file-queue-fields label,
+.file-queue-fields input,
+.file-queue-fields select {
+  margin-bottom: 0;
+  font-size: 0.9rem;
+}
+
+/* Pico sizes inputs and selects differently at this font size. */
+.file-queue-fields input,
+.file-queue-fields select {
+  height: 2.75rem;
+  padding-block: 0.5rem;
+}
+
+.file-queue progress {
+  margin: 0.6rem 0 0;
+}
+
+.file-queue small.error {
+  color: var(--pico-del-color);
+}
+
+.file-picker {
+  margin: 1rem 0 0;
+}
+
+.file-picker form {
+  margin: 0;
+}
+
+.file-picker ul {
+  max-height: 18rem;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+}
+
+.file-picker li label {
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0.35rem 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.file-picker li input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.file-picker li small {
+  display: block;
+}
+
+.file-picker button {
+  width: auto;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .file-queue-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  /* 16px keeps iOS from zooming in on focus. */
+  .file-queue-fields input,
+  .file-queue-fields select {
+    font-size: 1rem;
+  }
+
+}
+
+/* A narrow section: the actions get their own line, with room for a thumb. */
+@container (max-width: 34rem) {
+  .file-row {
+    grid-template: "name" auto "facts" auto "actions" auto / minmax(0, 1fr);
+  }
+
+  .file-actions {
+    gap: 0 1rem;
+  }
+
+  .file-actions a,
+  .file-actions button {
+    padding-block: 0.45rem;
   }
 }

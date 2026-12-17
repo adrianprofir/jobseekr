@@ -14,9 +14,9 @@
 {% if existing_attachment %}
 <article class="warn-inline">
   <p>
-    This application already has a {{ document.get_kind_display|lower }} on file:
+    This application already has a {{ existing_attachment.kind_in_text }} recorded as sent:
     <strong>{{ existing_attachment.label }}</strong>.
-    Unless you confirm replacement below, we will freeze this document but leave that attachment unchanged.
+    Unless you replace it below, it stays that way and this file is added next to it.
   </p>
 </article>
 {% endif %}

@@ -71,11 +71,11 @@ def test_written_document_bases_and_one_tailored_copy(seeded):
     assert tailored.get().source_base_id is not None
 
 
-def test_three_sample_pdfs_that_open(auth_client, seeded):
+def test_sample_pdfs_that_open(auth_client, seeded):
     documents = Document.objects.filter(owner=seeded)
 
-    assert documents.count() == 3
-    assert set(documents.values_list("kind", flat=True)) == {"cv", "cover_letter"}
+    assert documents.count() == 4
+    assert set(documents.values_list("kind", flat=True)) == {"cv", "cover_letter", "diploma"}
     for document in documents:
         response = auth_client.get(document.get_absolute_url())
         content = b"".join(response.streaming_content)

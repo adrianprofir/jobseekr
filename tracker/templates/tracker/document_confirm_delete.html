@@ -3,7 +3,7 @@
 {% block content %}
 <article>
   <header><strong>Delete {{ document.label }}?</strong></header>
-  <p>The file <code>{{ document.original_filename }}</code> has not been sent with any application. Deleting it removes the file permanently.</p>
+  <p>The file <code>{{ document.original_filename }}</code> is not attached to any application. Deleting it removes the file permanently.</p>
   <form method="post" class="actions">
     {% csrf_token %}
     <button type="submit" class="danger">Delete document</button>

@@ -1,0 +1,31 @@
+{% if files %}
+<ul class="file-list">
+  {% for document, sent in files %}
+  <li class="file-row">
+    <a class="file-name" href="{{ document.get_absolute_url }}"{% if document.is_viewable %} target="_blank" rel="noopener"{% endif %}>{{ document.label }}</a>
+    <div class="file-facts">
+      <span class="file-kind{% if sent %} file-kind-sent{% endif %}">{{ document.get_kind_display }}{% if sent %} {% if application.status == "wishlist" %}to send{% else %}sent{% endif %}{% endif %}</span>
+      <span title="{{ document.original_filename }}">{{ document.original_filename }}</span>
+      <span>{{ document.size|filesizeformat }}</span>
+      <span>{{ document.uploaded_at|date:"j M Y" }}</span>
+    </div>
+    <div class="file-actions">
+      {% if document.is_viewable %}<a href="{{ document.get_absolute_url }}" target="_blank" rel="noopener" aria-label="View {{ document.label }}">View</a>{% endif %}
+      <a href="{{ document.get_absolute_url }}?download=1" aria-label="Download {{ document.label }}">Download</a>
+      {% if document.is_sendable and not sent %}
+      <form method="post" action="{% url 'application-file-sent' application.pk document.pk %}" data-files-action>
+        {% csrf_token %}
+        <button type="submit" title="Record this as the {{ document.kind_in_text }} you sent">Use as {{ document.kind_in_text }} sent</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'application-file-remove' application.pk document.pk %}" data-files-action>
+        {% csrf_token %}
+        <button type="submit" class="danger-link" aria-label="Remove {{ document.label }}" title="Takes it off this application. It stays in your documents.">Remove</button>
+      </form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No files yet. Add the final CV, cover letter, diploma or anything else that goes with this application.</p>
+{% endif %}

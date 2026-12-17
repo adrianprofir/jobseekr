@@ -1,9 +1,11 @@
-"""The migration that gives existing data an owner (0004_assign_existing_data_owner)."""
+"""Migrations that carry existing data along, such as 0004_assign_existing_data_owner."""
 
 import pytest
 from django.core.management import CommandError
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+
+from tracker.models import Application
 
 BEFORE_OWNERS = [("tracker", "0002_posting_text_and_follow_up_events")]
 
@@ -36,8 +38,8 @@ def migrate(transactional_db):
     with connection.cursor() as cursor:
         cursor.execute(
             "TRUNCATE tracker_applicationevent, tracker_authoreddocument, "
-            "tracker_exportstyletemplate, tracker_application, tracker_document, "
-            "tracker_company CASCADE"
+            "tracker_exportstyletemplate, tracker_attachment, tracker_application, "
+            "tracker_document, tracker_company CASCADE"
         )
 
 
@@ -133,3 +135,29 @@ def test_written_document_bodies_lose_their_crlf_line_endings(migrate):
 
     assert authored.objects.get(pk=old.pk).body == "# A\n\n- one\n"
     assert authored.objects.get(pk=mixed.pk).body == "a\nb\nc\nd"
+
+
+def test_cv_and_letter_already_sent_are_listed_as_files(migrate):
+    apps = migrate([("tracker", "0010_export_style_map")])
+    owner = apps.get_model("auth", "User").objects.create(username="me")
+    company = apps.get_model("tracker", "Company").objects.create(owner=owner, name="Acme")
+    documents = {
+        kind: apps.get_model("tracker", "Document").objects.create(
+            owner=owner, kind=kind, label=kind, file=f"{kind}.pdf", original_filename=f"{kind}.pdf"
+        )
+        for kind in ("cv", "cover_letter")
+    }
+    pk = (
+        apps.get_model("tracker", "Application")
+        .objects.create(owner=owner, company=company, role_title="Engineer", **documents)
+        .pk
+    )
+
+    latest(migrate)
+
+    application = Application.objects.get(pk=pk)
+    assert [document.pk for document in application.files()] == [
+        documents["cv"].pk,
+        documents["cover_letter"].pk,
+    ]
+    assert not application.attachments.exists()
