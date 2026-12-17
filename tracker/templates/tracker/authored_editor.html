@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ document.name }}{% endblock %}
+{% block content %}
+{% if application %}
+<p><a href="{% url 'application-detail' application.pk %}">&larr; {{ application.role_title }}</a></p>
+{% else %}
+<p><a href="{% url 'authored-hub' %}">&larr; Written documents</a></p>
+{% endif %}
+
+<div class="page-head">
+  <div>
+    <h1>{{ document.name }}</h1>
+    <p class="subtitle">{{ document.get_kind_display }}{% if document.is_frozen %} · Sent {{ document.frozen_at|date:"j M Y" }}{% endif %}</p>
+    {% if base_changed %}
+    <p class="warn-inline">The base document changed after this copy was made. The diff compares against the current base.</p>
+    {% endif %}
+  </div>
+  <div class="actions authored-actions">
+    {% if not document.is_frozen %}
+    {% if diff_base %}<a role="button" class="secondary outline" href="{% url 'authored-diff' document.pk %}">Compare to base</a>{% endif %}
+    <a role="button" class="secondary outline" data-authored-await-save href="{% url 'authored-export' document.pk 'docx' %}">Word</a>
+    <a role="button" class="secondary outline" data-authored-await-save href="{% url 'authored-export' document.pk 'pdf' %}">PDF</a>
+    {% if application %}
+    <a role="button" class="secondary" data-authored-await-save href="{% url 'authored-mark-sent' application.pk document.pk %}">Mark as sent</a>
+    {% endif %}
+    {% else %}
+    {% if document.sent_format == 'docx' %}
+    <a role="button" class="secondary outline" href="{% url 'authored-export' document.pk 'docx' %}">Download Word</a>
+    {% else %}
+    <a role="button" class="secondary outline" href="{% url 'authored-export' document.pk 'pdf' %}">Download PDF</a>
+    {% endif %}
+    {% if document.sent_document %}
+    <a role="button" class="outline" href="{{ document.sent_document.get_absolute_url }}">Library file</a>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+{% if frozen %}
+<article>
+  <p>This document was marked sent and can no longer be edited.</p>
+</article>
+{% else %}
+<form method="post" class="authored-editor-form">
+  {% csrf_token %}
+  {{ form.kind }}
+  {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+  <label for="id_name">Name</label>
+  {{ form.name }}
+  {% if form.name.errors %}<p class="field-error">{{ form.name.errors }}</p>{% endif %}
+  <div class="authored-editor" data-authored-editor data-autosave-url="{{ autosave_url }}" data-revision="{{ document.updated_at.isoformat }}">
+    <div class="authored-editor-panes">
+      <div class="authored-pane">
+        <div class="pane-head"><strong>Markdown</strong> <span class="muted" data-save-status></span></div>
+        <textarea id="id_body" name="body" data-markdown-source rows="24" spellcheck="true">{{ document.body }}</textarea>
+      </div>
+      <div class="authored-pane preview-pane">
+        <div class="pane-head"><strong>Preview</strong></div>
+        <div class="markdown-preview" data-markdown-preview></div>
+      </div>
+    </div>
+    <p class="muted editor-hint">Paste Markdown from AI chats directly. Press Ctrl+S to save.</p>
+    <button type="submit">Save</button>
+  </div>
+</form>
+{% endif %}
+
+<script src="{% static 'vendor/marked/marked.min.js' %}"></script>
+<script src="{% static 'vendor/dompurify/purify.min.js' %}"></script>
+<script src="{% static 'js/authored-editor.js' %}"></script>
+{% endblock %}

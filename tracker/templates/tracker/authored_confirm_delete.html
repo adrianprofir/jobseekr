@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ document.name }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'authored-hub' %}">&larr; Written documents</a></p>
+<h1>Delete {{ document.name }}?</h1>
+<p>This cannot be undone.</p>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit" class="danger">Delete</button>
+  <a role="button" class="secondary outline" href="{% url 'authored-edit' document.pk %}">Cancel</a>
+</form>
+{% endblock %}

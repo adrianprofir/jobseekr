@@ -65,6 +65,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "tracker.middleware.ContentSecurityPolicyMiddleware",
     # Signs a visitor out of an expired demo sandbox before the login check.
     "demo.middleware.SandboxMiddleware",
     # Every page requires a login unless the view opts out explicitly.
@@ -137,6 +138,20 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # deliberately no MEDIA_URL route: files are only served by the login-protected
 # document download view.
 PRIVATE_MEDIA_ROOT = Path(env("PRIVATE_MEDIA_ROOT", BASE_DIR / "private-media"))
+AUTHORED_EXPORT_CACHE_DIR = Path(
+    env("AUTHORED_EXPORT_CACHE_DIR", PRIVATE_MEDIA_ROOT / ".export-cache")
+)
+AUTHORED_EXPORT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    },
+    "authored_exports": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": str(AUTHORED_EXPORT_CACHE_DIR),
+    },
+}
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
@@ -215,6 +230,11 @@ CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", "")
 # What one demo account may hold. Text limits are in tracker/forms.py.
 SANDBOX_MAX_APPLICATIONS = int(env("SANDBOX_MAX_APPLICATIONS", "200"))
 SANDBOX_MAX_COMPANIES = int(env("SANDBOX_MAX_COMPANIES", "100"))
+SANDBOX_MAX_AUTHORED_BASE_DOCUMENTS = int(env("SANDBOX_MAX_AUTHORED_BASE_DOCUMENTS", "20"))
+SANDBOX_MAX_AUTHORED_BODY_CHARS = int(env("SANDBOX_MAX_AUTHORED_BODY_CHARS", "30000"))
+SANDBOX_MAX_AUTHORED_COPIES_PER_APPLICATION = int(
+    env("SANDBOX_MAX_AUTHORED_COPIES_PER_APPLICATION", "5")
+)
 # How long the server's logs keep visitor addresses, as stated on the Try page.
 # Set it to match the log retention of your deployment.
 DEMO_LOG_RETENTION_DAYS = int(env("DEMO_LOG_RETENTION_DAYS", "14"))

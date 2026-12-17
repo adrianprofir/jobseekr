@@ -113,6 +113,132 @@ class Document(models.Model):
         ).select_related("company")
 
 
+def style_template_upload_to(instance, filename):
+    suffix = Path(filename).suffix.lower()
+    if suffix != ".docx":
+        suffix = ".docx"
+    return f"style-templates/{timezone.now():%Y/%m}/{uuid.uuid4().hex}{suffix}"
+
+
+class ExportStyleTemplate(models.Model):
+    """Optional Word reference document for Markdown exports (pandoc --reference-doc)."""
+
+    owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="export_style_template",
+    )
+    file = models.FileField(upload_to=style_template_upload_to)
+    original_filename = models.CharField(max_length=255)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.original_filename
+
+
+@receiver(models.signals.post_delete, sender=ExportStyleTemplate)
+def delete_style_template_file(sender, instance, **kwargs):
+    if name := instance.file.name:
+        storage = instance.file.storage
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+class AuthoredDocument(models.Model):
+    """Markdown CVs and cover letters as base templates or per-application copies."""
+
+    class Kind(models.TextChoices):
+        CV = "cv", "CV"
+        COVER_LETTER = "cover_letter", "Cover letter"
+        OTHER = "other", "Other"
+
+    class SentFormat(models.TextChoices):
+        DOCX = "docx", "Word"
+        PDF = "pdf", "PDF"
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authored_documents"
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    name = models.CharField(
+        max_length=200,
+        help_text="A name you will recognise, e.g. 'CV - backend focus'.",
+    )
+    body = models.TextField(blank=True, default="")
+    # Base documents have no application; tailored copies point at both.
+    application = models.ForeignKey(
+        "Application",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="authored_documents",
+    )
+    source_base = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="copies",
+    )
+    copied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    frozen_at = models.DateTimeField(null=True, blank=True)
+    frozen_body = models.TextField(blank=True)
+    sent_format = models.CharField(max_length=4, choices=SentFormat.choices, blank=True)
+    frozen_docx = models.FileField(upload_to=document_upload_to, blank=True)
+    frozen_pdf = models.FileField(upload_to=document_upload_to, blank=True)
+    sent_document = models.ForeignKey(
+        Document,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="authored_snapshots",
+        help_text="Immutable uploaded file created when this document was marked sent.",
+    )
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        if self.application_id is None:
+            return reverse("authored-edit", args=[self.pk])
+        return reverse("authored-application-edit", args=[self.application_id, self.pk])
+
+    @property
+    def is_base(self):
+        return self.application_id is None
+
+    @property
+    def is_frozen(self):
+        return self.frozen_at is not None
+
+    @property
+    def editable_body(self):
+        return self.frozen_body if self.is_frozen else self.body
+
+    def base_changed_since_copy(self):
+        if not self.source_base_id or not self.copied_at:
+            return False
+        return self.source_base.updated_at > self.copied_at
+
+
+@receiver(models.signals.post_delete, sender=AuthoredDocument)
+def delete_authored_export_files(sender, instance, **kwargs):
+    names = [f.name for f in (instance.frozen_docx, instance.frozen_pdf) if f.name]
+    if not names:
+        return
+    storage = instance.frozen_docx.storage
+
+    def remove():
+        for name in names:
+            storage.delete(name)
+
+    transaction.on_commit(remove)
+
+
 @receiver(models.signals.post_delete, sender=Document)
 def delete_document_file(sender, instance, **kwargs):
     """Remove the stored file once a deletion commits, also when its account is deleted.

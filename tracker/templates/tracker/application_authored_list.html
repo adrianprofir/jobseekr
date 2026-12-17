@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Written documents · {{ application.role_title }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'application-detail' application.pk %}">&larr; {{ application.role_title }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>Written documents</h1>
+    <p class="subtitle">Tailored copies for {{ application.company.name }}.</p>
+  </div>
+</div>
+
+{% if bases %}
+<article class="compact-article">
+  <header><strong>Copy from a base</strong></header>
+  <form method="post" action="{% url 'application-authored-copy' application.pk %}" class="compact-form inline-copy-form">
+    {% csrf_token %}
+  {{ copy_form.base }}
+    <button type="submit" class="secondary">Copy</button>
+  </form>
+</article>
+{% else %}
+<p class="muted">Create <a href="{% url 'authored-hub' %}">base written documents</a> first, then copy them here.</p>
+{% endif %}
+
+{% if documents %}
+<div class="overflow-auto">
+<table class="striped doc-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+    {% for document in documents %}
+    <tr>
+      <td class="primary-cell"><a href="{% url 'authored-application-edit' application.pk document.pk %}">{{ document.name }}</a></td>
+      <td>{{ document.get_kind_display }}</td>
+      <td>{% if document.is_frozen %}Sent {{ document.frozen_at|date:"j M Y" }}{% else %}Draft{% endif %}</td>
+      <td class="nowrap">
+        <a href="{% url 'authored-diff' document.pk %}">Diff</a> ·
+        {% if not document.is_frozen %}
+        <a class="danger-link" href="{% url 'authored-application-delete' application.pk document.pk %}">Delete</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">No tailored documents yet.</p>
+{% endif %}
+{% endblock %}

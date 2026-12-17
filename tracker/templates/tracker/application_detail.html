@@ -41,6 +41,11 @@
       <header><strong>Documents sent</strong></header>
       {% include "tracker/includes/document_row.html" with title="CV" document=application.cv %}
       {% include "tracker/includes/document_row.html" with title="Cover letter" document=application.cover_letter %}
+      <p><a href="{% url 'application-authored-list' application.pk %}">Written documents for this application</a>
+      {% with tailored=application.authored_documents.all %}
+      {% if tailored %} ({{ tailored|length }} tailored){% endif %}
+      {% endwith %}
+      </p>
     </article>
 
     <article>

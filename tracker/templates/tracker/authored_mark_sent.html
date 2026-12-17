@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Mark as sent · {{ document.name }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'authored-application-edit' application.pk document.pk %}">&larr; {{ document.name }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>Mark as sent</h1>
+    <p class="subtitle">
+      Export and freeze the file you actually sent for {{ application.company.name }}.
+    </p>
+  </div>
+</div>
+
+{% if existing_attachment %}
+<article class="warn-inline">
+  <p>
+    This application already has a {{ document.get_kind_display|lower }} on file:
+    <strong>{{ existing_attachment.label }}</strong>.
+    Unless you confirm replacement below, we will freeze this document but leave that attachment unchanged.
+  </p>
+</article>
+{% endif %}
+
+<form method="post" class="compact-form">
+  {% csrf_token %}
+  {{ form.fmt }}
+  {% if existing_attachment %}
+  <label>
+    {{ form.replace_attachment }}
+    {{ form.replace_attachment.label }}
+  </label>
+  {% endif %}
+  <button type="submit">Mark as sent</button>
+</form>
+{% endblock %}
