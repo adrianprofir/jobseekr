@@ -1,4 +1,4 @@
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 # pandoc and LibreOffice headless convert authored Markdown to Word and PDF.
 # Adds roughly 450 MB to the image (varies by Debian snapshot).
