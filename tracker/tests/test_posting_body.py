@@ -83,3 +83,63 @@ def test_plain_from_markdown_can_keep_full_length():
 def test_paste_drops_unsafe_links(href):
     markdown = paste_html_to_markdown(f'<p><a href="{href}">Click</a></p>')
     assert href not in markdown
+
+
+def test_pasted_inline_markup_stays_in_its_paragraph():
+    markdown = paste_html_to_markdown("<p>We need a <strong>great</strong> engineer.</p>")
+
+    assert markdown == "We need a **great** engineer."
+
+
+def test_pasted_b_and_i_become_bold_and_italic():
+    markdown = paste_html_to_markdown("<p>A <b>bold</b> and <i>italic</i> word</p>")
+
+    assert markdown == "A **bold** and *italic* word"
+
+
+def test_pasted_text_around_a_list_keeps_paragraphs_and_inline_runs():
+    markdown = paste_html_to_markdown(
+        "Intro with <strong>bold</strong> text<ul><li>One</li></ul>Closing <em>line</em>"
+    )
+
+    assert markdown == "Intro with **bold** text\n\n- One\n\nClosing *line*"
+
+
+def test_ordered_list_keeps_its_numbers():
+    markdown = paste_html_to_markdown("<ol><li>First</li><li>Second</li></ol>")
+
+    assert markdown == "1. First\n2. Second"
+    rendered = render_markdown(markdown)
+    assert "<ol>" in rendered
+    assert "<li>First</li>" in rendered
+
+
+def test_nested_lists_keep_their_structure():
+    markdown = paste_html_to_markdown(
+        "<ul><li>Top<ul><li>Sub a</li><li>Sub b</li></ul></li><li>Next</li></ul>"
+    )
+
+    assert markdown == "- Top\n    - Sub a\n    - Sub b\n- Next"
+    rendered = render_markdown(markdown)
+    assert rendered.count("<ul>") == 2
+    assert "<li>Sub a</li>" in rendered
+
+
+def test_fragment_keeps_paragraphs_headings_and_lists():
+    markdown = html_fragment_to_markdown(
+        "<h2>Role</h2><p>First <b>para</b></p><p>Second</p><ol><li>x</li></ol>"
+    )
+
+    assert markdown == "## Role\n\nFirst **para**\n\nSecond\n\n1. x"
+
+
+def test_nested_blocks_become_separate_paragraphs():
+    markdown = paste_html_to_markdown("<div><p>One</p><div>Two <strong>bold</strong></div></div>")
+
+    assert markdown == "One\n\nTwo **bold**"
+
+
+def test_deeply_nested_markup_does_not_crash_conversion():
+    markup = "<div>" * 3000 + "deep text" + "</div>" * 3000
+
+    assert "deep text" in html_fragment_to_markdown(markup)

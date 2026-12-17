@@ -137,6 +137,31 @@ def test_copy_tailored_and_diff(auth_client, user, application, base_doc):
     assert "diff-left-text" in response.content.decode()
 
 
+def test_form_saved_bodies_use_unix_newlines_so_the_diff_matches_the_base(
+    auth_client, user, application
+):
+    # A browser posts textarea newlines as CRLF; the autosave sends LF.
+    body = "# Jane\r\n\r\n- one\r\n- two"
+    response = auth_client.post(
+        reverse("authored-create"), {"kind": "cv", "name": "Base", "body": body}
+    )
+    assert response.status_code == 302
+    base = AuthoredDocument.objects.get(name="Base")
+    assert base.body == "# Jane\n\n- one\n- two"
+
+    auth_client.post(reverse("application-authored-copy", args=[application.pk]), {"base": base.pk})
+    copy = AuthoredDocument.objects.get(application=application)
+    assert copy.body == base.body
+    response = auth_client.post(
+        reverse("authored-application-edit", args=[application.pk, copy.pk]),
+        {"kind": "cv", "name": copy.name, "body": "# Jane\r\n\r\n- one\r\n- two\r\n- three"},
+    )
+    assert response.status_code == 302
+    copy.refresh_from_db()
+    assert "\r" not in copy.body
+    assert copy.body.startswith(base.body)
+
+
 def test_mark_sent_reuses_cached_export_bytes(auth_client, application, base_doc, monkeypatch):
     calls = {"n": 0}
 

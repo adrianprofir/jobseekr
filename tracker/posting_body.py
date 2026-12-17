@@ -30,7 +30,6 @@ ALLOWED_TAGS = {
 }
 ALLOWED_ATTRS = {"a": {"href", "title"}}
 SAFE_LINK_SCHEMES = ("http", "https", "mailto")
-BLOCK_CHILD_TAGS = {"ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6"}
 
 
 def plain_from_markdown(source: str, *, limit: int | None = 50_000) -> str:
@@ -149,7 +148,52 @@ def _inline_walk(root) -> str:
     return "".join(parts)
 
 
-def _block_html(node) -> str:
+BLOCK_CONTAINER_TAGS = {
+    "p",
+    "div",
+    "section",
+    "article",
+    "blockquote",
+    "main",
+    "body",
+    "[document]",
+}
+LIST_TAGS = {"ul", "ol"}
+# Markdown nests a list under its item with four spaces (Python-Markdown needs four).
+LIST_INDENT = "    "
+# Hostile pages can nest elements deeply; past this depth the rest is read as inline text.
+MAX_BLOCK_DEPTH = 40
+
+
+def _list_markdown(node, depth: int) -> str:
+    lines: list[str] = []
+    number = 0
+    for child in node.children:
+        if not isinstance(child, Tag):
+            continue
+        if child.name != "li":
+            block = _block_html(child, depth + 1)
+            if block:
+                lines.append(block)
+            continue
+        number += 1
+        marker = f"{number}." if node.name == "ol" else "-"
+        inline: list[str] = []
+        nested: list[str] = []
+        for part in child.children:
+            if isinstance(part, Tag) and part.name in LIST_TAGS:
+                nested.append(_list_markdown(part, depth + 1))
+            else:
+                inline.append(_inline_html(part))
+        text = "".join(inline).strip()
+        if text or nested:
+            lines.append(f"{marker} {text}".rstrip())
+        for sub in nested:
+            lines.extend(f"{LIST_INDENT}{line}" for line in sub.split("\n") if line)
+    return "\n".join(lines)
+
+
+def _block_html(node, depth: int = 0) -> str:
     if isinstance(node, NavigableString):
         text = _inline_html(node).strip()
         return text
@@ -158,6 +202,8 @@ def _block_html(node) -> str:
     name = node.name
     if name in {"script", "style", "noscript", "svg", "template"}:
         return ""
+    if depth > MAX_BLOCK_DEPTH:
+        return _inline_html(node).strip()
     if name in {"h1", "h2", "h3", "h4", "h5", "h6"}:
         level = int(name[1])
         text = _inline_html(node).strip()
@@ -165,24 +211,33 @@ def _block_html(node) -> str:
     if name == "li":
         text = _inline_html(node).strip()
         return f"- {text}" if text else ""
-    if name in {"ul", "ol"}:
-        items = [_block_html(child) for child in node.children if isinstance(child, Tag)]
-        return "\n".join(item for item in items if item)
-    if name in {"p", "div", "section", "article", "blockquote", "main", "body"}:
-        chunks = []
+    if name in LIST_TAGS:
+        return _list_markdown(node, depth)
+    if name in BLOCK_CONTAINER_TAGS:
+        # Consecutive inline children (text, bold, links) are one paragraph; only
+        # block children (lists, headings, nested paragraphs) start a new chunk.
+        chunks: list[str] = []
+        run: list[str] = []
+
+        def flush_run():
+            text = "".join(run).strip()
+            if text:
+                chunks.append(text)
+            run.clear()
+
         for child in node.children:
-            if isinstance(child, Tag) and child.name in BLOCK_CHILD_TAGS:
-                block = _block_html(child)
+            if isinstance(child, Tag) and (
+                child.name in BLOCK_CONTAINER_TAGS
+                or child.name in LIST_TAGS
+                or child.name in {"h1", "h2", "h3", "h4", "h5", "h6"}
+            ):
+                flush_run()
+                block = _block_html(child, depth + 1)
                 if block:
                     chunks.append(block)
-            elif isinstance(child, Tag):
-                inline = _inline_html(child).strip()
-                if inline:
-                    chunks.append(inline)
             else:
-                inline = _inline_html(child).strip()
-                if inline:
-                    chunks.append(inline)
+                run.append(_inline_html(child))
+        flush_run()
         return "\n\n".join(chunks)
     return _inline_html(node)
 
@@ -193,7 +248,10 @@ def html_to_markdown(node) -> str:
     text = re.sub(r"\n{3,}", "\n\n", text)
     lines = []
     for line in text.split("\n"):
+        indent = re.match(r"(?: {4})+(?=(?:-|\d+\.) )", line)
         line = " ".join(line.split())
+        if indent and line:
+            line = indent.group(0) + line
         if line or (lines and lines[-1]):
             lines.append(line)
     return trim_markdown("\n".join(lines).strip())
@@ -201,6 +259,8 @@ def html_to_markdown(node) -> str:
 
 def paste_html_to_markdown(markup: str) -> str:
     soup = BeautifulSoup(markup or "", "html.parser")
+    for tag in soup.find_all(["b", "i"]):
+        tag.name = "strong" if tag.name == "b" else "em"
     for tag in soup.find_all(True):
         if tag.name not in ALLOWED_TAGS:
             tag.unwrap()
@@ -214,8 +274,7 @@ def paste_html_to_markdown(markup: str) -> str:
                 if not href or not _safe_href(href):
                     tag.unwrap()
     container = soup.body if soup.body else soup
-    blocks = [_block_html(child) for child in container.children]
-    return trim_markdown("\n\n".join(block for block in blocks if block.strip()))
+    return html_to_markdown(container)
 
 
 def _safe_href(href: str) -> bool:
