@@ -4,7 +4,7 @@ import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import capture_on_commit_callbacks, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -117,7 +117,7 @@ def test_frozen_download_serves_stored_file_not_rerender(
     monkeypatch.setattr("tracker.authored_export.export_markdown", fail_export)
     response = auth_client.get(reverse("authored-export", args=[copy.pk, "pdf"]))
     assert response.status_code == 200
-    assert response.content == PDF
+    assert b"".join(response.streaming_content) == PDF
 
 
 def test_status_change_does_not_auto_freeze(auth_client, application, base_doc, export_stub):
@@ -241,7 +241,8 @@ def test_replace_style_template_deletes_old_file(auth_client, user, settings, tm
     upload2 = SimpleUploadedFile(
         "style2.docx", DOCX + b"2", content_type="application/octet-stream"
     )
-    auth_client.post(reverse("authored-style"), {"file": upload2})
+    with capture_on_commit_callbacks(execute=True):
+        auth_client.post(reverse("authored-style"), {"file": upload2})
     assert not default_storage.exists(first_path)
 
 
