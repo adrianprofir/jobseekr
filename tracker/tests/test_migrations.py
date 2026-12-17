@@ -23,8 +23,9 @@ def migrate(transactional_db):
     # Leave the schema as the rest of the suite expects it, even after a failed run.
     with connection.cursor() as cursor:
         cursor.execute(
-            "TRUNCATE tracker_applicationevent, tracker_application, tracker_document, "
-            "tracker_company"
+            "TRUNCATE tracker_applicationevent, tracker_authoreddocument, "
+            "tracker_exportstyletemplate, tracker_application, tracker_document, "
+            "tracker_company CASCADE"
         )
     executor = MigrationExecutor(connection)
     executor.migrate(executor.loader.graph.leaf_nodes())

@@ -13,7 +13,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from tracker import urls
-from tracker.models import Application, ApplicationEvent, Company, Document, Status
+from tracker.models import (
+    Application,
+    ApplicationEvent,
+    AuthoredDocument,
+    Company,
+    Document,
+    Status,
+)
 
 from .conftest import make_docx, make_pdf
 
@@ -33,6 +40,13 @@ OBJECT_KINDS = {
     "company-delete": "company",
     "document-download": "document",
     "document-delete": "document",
+    "authored-edit": "authored_base",
+    "authored-delete": "authored_base",
+    "authored-diff": "authored_tailored",
+    "authored-export": "authored_base",
+    "authored-application-edit": "authored_tailored",
+    "authored-mark-sent": "authored_tailored",
+    "authored-application-delete": "authored_tailored",
 }
 
 # A body every form behind those URLs would accept, so a missing owner check
@@ -99,7 +113,46 @@ def make_account_data(owner, name):
     )
     # A company with no applications, so the company delete URL would succeed.
     empty = Company.objects.create(owner=owner, name=f"{name} Empty Co")
-    return {"application": application, "company": empty, "document": spare, "letter": letter}
+    authored_base = AuthoredDocument.objects.create(
+        owner=owner,
+        kind=AuthoredDocument.Kind.CV,
+        name=f"{name} base CV",
+        body=f"# {name}\n",
+    )
+    authored_tailored = AuthoredDocument.objects.create(
+        owner=owner,
+        application=application,
+        source_base=authored_base,
+        kind=authored_base.kind,
+        name=f"{name} tailored CV",
+        body=f"# {name} tailored\n",
+        copied_at=timezone.now(),
+    )
+    return {
+        "application": application,
+        "company": empty,
+        "document": spare,
+        "letter": letter,
+        "authored_base": authored_base,
+        "authored_tailored": authored_tailored,
+    }
+
+
+def object_url(route, data, *, missing=False):
+    if route == "authored-export":
+        pk = 999_999 if missing else data["authored_base"].pk
+        return reverse(route, args=[pk, "docx"])
+    if route in {
+        "authored-application-edit",
+        "authored-mark-sent",
+        "authored-application-delete",
+    }:
+        app_pk = 999_999 if missing else data["application"].pk
+        doc_pk = 999_999 if missing else data["authored_tailored"].pk
+        return reverse(route, args=[app_pk, doc_pk])
+    kind = OBJECT_KINDS[route]
+    pk = 999_999 if missing else data[kind].pk
+    return reverse(route, args=[pk])
 
 
 @pytest.fixture
@@ -142,9 +195,8 @@ def test_object_urls_answer_404_for_another_accounts_objects(
     auth_client, mine, theirs, other, route
 ):
     before = snapshot(other)
-    kind = OBJECT_KINDS[route]
-    url = reverse(route, args=[theirs[kind].pk])
-    missing = reverse(route, args=[999_999])
+    url = object_url(route, theirs)
+    missing = object_url(route, theirs, missing=True)
 
     statuses = []
     for method in (auth_client.get, auth_client.post):
@@ -166,7 +218,7 @@ def test_object_urls_answer_404_for_another_accounts_objects(
 @pytest.mark.parametrize("route", sorted(OBJECT_KINDS))
 def test_object_urls_work_for_your_own_objects(auth_client, mine, route):
     """The positive control: the same requests do reach your own objects."""
-    url = reverse(route, args=[mine[OBJECT_KINDS[route]].pk])
+    url = object_url(route, mine)
     response = auth_client.post(url, VALID_POST)
     if response.status_code == 405:
         response = auth_client.get(url)
@@ -177,7 +229,14 @@ def test_object_urls_work_for_your_own_objects(auth_client, mine, route):
 
 @pytest.mark.parametrize(
     "route",
-    ["application-list", "follow-up-list", "weekly-summary", "company-list", "document-list"],
+    [
+        "application-list",
+        "follow-up-list",
+        "weekly-summary",
+        "company-list",
+        "document-list",
+        "authored-hub",
+    ],
 )
 def test_list_pages_show_only_your_own_data(auth_client, mine, theirs, route):
     page = auth_client.get(reverse(route)).content.decode()
@@ -293,5 +352,6 @@ def test_deleting_an_account_deletes_only_its_data(user, other, mine, theirs):
     assert not Company.objects.filter(owner_id=other.pk).exists()
     assert not Document.objects.filter(owner_id=other.pk).exists()
     assert not Application.objects.filter(owner_id=other.pk).exists()
+    assert not AuthoredDocument.objects.filter(owner_id=other.pk).exists()
     assert Application.objects.filter(owner=user).count() == 1
     assert Document.objects.filter(owner=user).count() == 3
