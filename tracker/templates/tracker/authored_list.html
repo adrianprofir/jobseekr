@@ -15,12 +15,12 @@
 <article class="compact-article">
   <header><strong>Export style</strong></header>
   {% if style_template %}
-  <p>Word exports use your template <strong>{{ style_template.original_filename }}</strong> (uploaded {{ style_template.uploaded_at|date:"j M Y" }}).</p>
+  <p>Word and PDF exports use the look of your file <strong>{{ style_template.original_filename }}</strong> (uploaded {{ style_template.uploaded_at|date:"j M Y" }}).</p>
   {% else %}
-  <p class="muted">Word and PDF exports use the built-in default styles.</p>
+  <p class="muted">Word and PDF exports use the built-in CV style.</p>
   {% endif %}
   {% if uploads_enabled %}
-  <p><a href="{% url 'authored-style' %}">{% if style_template %}Change{% else %}Upload{% endif %} style template</a></p>
+  <p><a href="{% url 'authored-style' %}">{% if style_template %}Change or adjust{% else %}Upload{% endif %} style template</a></p>
   {% else %}
   <p class="muted">Upload a style template when file uploads are enabled on this server.</p>
   {% endif %}

@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from tracker.authored_export import ExportError
 from tracker.models import AuthoredDocument, Document, Status
+from tracker.tests.word_template import word_template
 
 pytestmark = pytest.mark.django_db
 
@@ -353,14 +354,16 @@ def test_replace_style_template_deletes_old_file(
     auth_client, user, settings, tmp_path, django_capture_on_commit_callbacks
 ):
     settings.MEDIA_ROOT = tmp_path
-    upload1 = SimpleUploadedFile("style1.docx", DOCX, content_type="application/octet-stream")
+    upload1 = SimpleUploadedFile(
+        "style1.docx", word_template(), content_type="application/octet-stream"
+    )
     response = auth_client.post(reverse("authored-style"), {"file": upload1})
     assert response.status_code == 302
     template = user.export_style_template
     first_path = template.file.name
 
     upload2 = SimpleUploadedFile(
-        "style2.docx", DOCX + b"2", content_type="application/octet-stream"
+        "style2.docx", word_template(), content_type="application/octet-stream"
     )
     with django_capture_on_commit_callbacks(execute=True):
         auth_client.post(reverse("authored-style"), {"file": upload2})
@@ -410,7 +413,9 @@ def test_export_docx_preserves_lists_headings_and_tables(user):
     docx = export_markdown_to_docx(EXPORT_STRUCTURE_MD, owner=user)
     with zipfile.ZipFile(BytesIO(docx)) as archive:
         document_xml = archive.read("word/document.xml").decode()
-    assert 'w:val="Heading3"' in document_xml
+    assert 'w:val="Title"' in document_xml
+    assert 'w:val="Heading1"' in document_xml
+    assert 'w:val="Heading2"' in document_xml
     assert "w:numPr" in document_xml
     assert "w:tbl" in document_xml
 
@@ -446,7 +451,7 @@ def test_user_template_without_numbering_still_exports_lists(
     with zipfile.ZipFile(BytesIO(docx)) as archive:
         document_xml = archive.read("word/document.xml").decode()
     assert "w:numPr" in document_xml
-    assert 'w:val="Heading3"' in document_xml
+    assert 'w:val="Heading2"' in document_xml
 
 
 @pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is required")
@@ -466,11 +471,12 @@ def test_branded_template_styles_appear_in_export(user, django_capture_on_commit
             file=File(handle, name="branded.docx"),
             original_filename="branded.docx",
         )
-    docx = export_markdown_to_docx("# Heading\n\nParagraph.\n", owner=user)
+    docx = export_markdown_to_docx("# Name\n\n## Heading\n\nParagraph.\n", owner=user)
     with zipfile.ZipFile(BytesIO(docx)) as archive:
         styles_xml = archive.read("word/styles.xml").decode()
         document_xml = archive.read("word/document.xml").decode()
-    assert "C00000" in styles_xml or "Palatino" in styles_xml
+    assert "C00000" in styles_xml
+    assert "Palatino" in styles_xml
     assert 'w:val="Heading1"' in document_xml
 
 

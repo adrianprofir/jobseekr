@@ -2,9 +2,18 @@ FROM python:3.14-slim
 
 # pandoc and LibreOffice headless convert authored Markdown to Word and PDF.
 # Adds roughly 450 MB to the image (varies by Debian snapshot).
+# The fonts stand in for Calibri, Cambria, Arial, Times New Roman and Aptos in PDF exports,
+# as mapped in docker/fonts.conf. They add roughly 11 MB.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends pandoc libreoffice-writer \
+    && apt-get install -y --no-install-recommends \
+        pandoc \
+        libreoffice-writer \
+        fonts-adobe-sourcesans3 \
+        fonts-crosextra-caladea \
+        fonts-crosextra-carlito \
+        fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
+COPY docker/fonts.conf /etc/fonts/local.conf
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

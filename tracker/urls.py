@@ -27,6 +27,12 @@ urlpatterns = [
     path("written/", authored_views.authored_hub, name="authored-hub"),
     path("written/new/", authored_views.authored_create, name="authored-create"),
     path("written/style/", authored_views.authored_style_template, name="authored-style"),
+    path("written/style/map/", authored_views.authored_style_map, name="authored-style-map"),
+    path(
+        "written/style/preview.pdf",
+        authored_views.authored_style_preview,
+        name="authored-style-preview",
+    ),
     path("written/<int:pk>/", authored_views.authored_edit, name="authored-edit"),
     path("written/<int:pk>/delete/", authored_views.authored_delete, name="authored-delete"),
     path("written/<int:pk>/diff/", authored_views.authored_diff, name="authored-diff"),

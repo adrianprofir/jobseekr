@@ -1,5 +1,5 @@
 import json
-from contextlib import suppress
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
@@ -16,6 +16,7 @@ from .authored_forms import (
     CopyFromBaseForm,
     ExportStyleTemplateForm,
     MarkSentForm,
+    StyleMapForm,
 )
 from .authored_freeze import (
     FreezeError,
@@ -23,7 +24,10 @@ from .authored_freeze import (
     freeze_authored_document,
 )
 from .authored_limits import assert_demo_may_copy
+from .authored_styles import TemplateError, read_template
 from .models import Application, AuthoredDocument, ExportStyleTemplate
+
+SAMPLE_CV = Path(__file__).resolve().parent / "data" / "sample-cv.md"
 
 
 def _base_queryset(user):
@@ -42,15 +46,12 @@ def authored_hub(request):
     for kind in AuthoredDocument.Kind:
         items = [d for d in bases if d.kind == kind.value]
         sections.append((kind.value, kind.label, items))
-    style = None
-    with suppress(ExportStyleTemplate.DoesNotExist):
-        style = request.user.export_style_template
     return render(
         request,
         "tracker/authored_list.html",
         {
             "sections": sections,
-            "style_template": style,
+            "style_template": _style_template(request.user),
             "uploads_enabled": settings.DOCUMENT_UPLOADS_ENABLED,
         },
     )
@@ -137,7 +138,8 @@ def authored_diff(request, pk):
     )
 
 
-def _export_response(document, fmt: str, owner):
+def _export_response(request, document, fmt: str):
+    owner = request.user
     body = document.editable_body
     stem = document.name.replace("/", "-")
     try:
@@ -153,7 +155,8 @@ def _export_response(document, fmt: str, owner):
         else:
             raise Http404
     except ExportError as exc:
-        raise Http404(str(exc)) from exc
+        messages.error(request, str(exc))
+        return redirect(document)
     remember_export(document, fmt, content)
     response = HttpResponse(content, content_type=content_type)
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
@@ -172,7 +175,7 @@ def authored_export(request, pk, fmt):
         if fmt == AuthoredDocument.SentFormat.PDF and document.frozen_pdf:
             return _frozen_file(document.frozen_pdf, "pdf")
         raise Http404("The exported file is missing from storage.")
-    return _export_response(document, fmt, request.user)
+    return _export_response(request, document, fmt)
 
 
 def _frozen_file(field, kind):
@@ -195,36 +198,99 @@ def _frozen_file(field, kind):
 def authored_style_template(request):
     if not settings.DOCUMENT_UPLOADS_ENABLED:
         return render(request, "tracker/authored_style_disabled.html")
-    existing = None
-    with suppress(ExportStyleTemplate.DoesNotExist):
-        existing = request.user.export_style_template
+    existing = _style_template(request.user)
     form = ExportStyleTemplateForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         upload = form.cleaned_data["file"]
-        if not upload.name.lower().endswith(".docx"):
-            messages.error(request, "Upload a Word (.docx) file.")
-        else:
-            old_path = existing.file.name if existing and existing.file.name else None
-            template, _created = ExportStyleTemplate.objects.update_or_create(
-                owner=request.user,
-                defaults={
-                    "file": upload,
-                    "original_filename": upload.name,
-                },
-            )
-            if old_path and old_path != template.file.name:
-                storage = template.file.storage
+        old_path = existing.file.name if existing and existing.file.name else None
+        template, _created = ExportStyleTemplate.objects.update_or_create(
+            owner=request.user,
+            defaults={
+                "file": upload,
+                "original_filename": upload.name,
+                "style_map": {},
+                "uploaded_at": timezone.now(),
+            },
+        )
+        if old_path and old_path != template.file.name:
+            storage = template.file.storage
 
-                def drop_old():
-                    storage.delete(old_path)
+            def drop_old():
+                storage.delete(old_path)
 
-                transaction.on_commit(drop_old)
-            messages.success(request, "Export style template saved.")
-            return redirect("authored-hub")
+            transaction.on_commit(drop_old)
+        messages.success(request, "Style template saved. Check below how its styles are used.")
+        return redirect("authored-style")
+    return _render_style_page(request, existing, form=form)
+
+
+@require_POST
+def authored_style_map(request):
+    """Save which look of the template each part of a document gets."""
+    existing = _style_template(request.user)
+    if not settings.DOCUMENT_UPLOADS_ENABLED or existing is None:
+        raise Http404("There is no style template to adjust.")
+    if "reset" in request.POST:
+        existing.style_map = {}
+        existing.save(update_fields=["style_map"])
+        messages.success(request, "Back to the automatic choice.")
+        return redirect("authored-style")
+    looks, _error = _read_looks(existing)
+    if looks is None:
+        return redirect("authored-style")
+    form = StyleMapForm(request.POST, template=looks, style_map=existing.style_map)
+    if not form.is_valid():
+        return _render_style_page(request, existing, map_form=form)
+    existing.style_map = form.cleaned_data
+    existing.save(update_fields=["style_map"])
+    messages.success(request, "Style choices saved.")
+    return redirect("authored-style")
+
+
+@require_GET
+def authored_style_preview(request):
+    """A fictional CV as PDF in the current export style."""
+    try:
+        _docx, pdf = export_markdown(SAMPLE_CV.read_text(encoding="utf-8"), owner=request.user)
+    except ExportError as exc:
+        messages.error(request, str(exc))
+        return redirect("authored-style")
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="style-preview.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _style_template(user) -> ExportStyleTemplate | None:
+    return ExportStyleTemplate.objects.filter(owner=user).first()
+
+
+def _read_looks(existing):
+    """The looks in the stored template, or the reason it cannot be read."""
+    try:
+        with existing.file.open("rb") as handle:
+            return read_template(handle), ""
+    except TemplateError as exc:
+        return None, str(exc)
+    except FileNotFoundError:
+        return None, "The file is missing from storage. Upload it again."
+
+
+def _render_style_page(request, existing, *, form=None, map_form=None):
+    template_error = ""
+    if existing and map_form is None:
+        looks, template_error = _read_looks(existing)
+        if looks and looks.looks:
+            map_form = StyleMapForm(template=looks, style_map=existing.style_map)
     return render(
         request,
         "tracker/authored_style.html",
-        {"form": form, "existing": existing},
+        {
+            "form": form or ExportStyleTemplateForm(),
+            "map_form": map_form,
+            "existing": existing,
+            "template_error": template_error,
+        },
     )
 
 

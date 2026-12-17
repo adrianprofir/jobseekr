@@ -1117,6 +1117,44 @@ a.danger-link {
   margin: 0;
 }
 
+.markdown-conventions {
+  margin: 0.5rem 0 1rem;
+}
+
+.markdown-conventions table {
+  width: auto;
+  font-size: 0.875rem;
+}
+
+/* Export style template: which Word style each part uses */
+.style-map-row {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.style-map-row label {
+  margin: 0;
+}
+
+.style-map-row label small {
+  display: block;
+}
+
+.style-map-row select {
+  margin: 0;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 40rem) {
+  .style-map-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}
+
 .warn-inline {
   color: var(--jt-warn-fg);
   background: var(--jt-warn-bg);
