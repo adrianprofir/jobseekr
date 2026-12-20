@@ -63,7 +63,7 @@
       <th scope="col">Applied</th>
       <th scope="col" class="hide-sm">Location</th>
       <th scope="col">Follow-up</th>
-      <th scope="col" class="hide-sm">Sent</th>
+      <th scope="col" class="hide-sm">Files</th>
     </tr>
   </thead>
   <tbody>
@@ -81,7 +81,10 @@
         <span class="doc-tags">
           {% if application.cv %}<a class="doc-tag" href="{{ application.cv.get_absolute_url }}" title="CV: {{ application.cv.label }}">CV</a>{% endif %}
           {% if application.cover_letter %}<a class="doc-tag" href="{{ application.cover_letter.get_absolute_url }}" title="Cover letter: {{ application.cover_letter.label }}">Letter</a>{% endif %}
-          {% if not application.cv and not application.cover_letter %}<span class="muted">-</span>{% endif %}
+          {% with others=application.attachments.all|length %}
+          {% if others %}<a class="doc-tag" href="{{ application.get_absolute_url }}#files" title="{{ others }} more file{{ others|pluralize }} attached">+{{ others }}</a>{% endif %}
+          {% if not application.cv and not application.cover_letter and not others %}<span class="muted">-</span>{% endif %}
+          {% endwith %}
         </span>
       </td>
     </tr>

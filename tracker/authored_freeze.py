@@ -22,7 +22,7 @@ def freeze_authored_document(
     authored: AuthoredDocument,
     *,
     fmt: str,
-    attach_to_application: bool,
+    replace_sent: bool,
 ) -> AuthoredDocument:
     if authored.is_frozen:
         return authored
@@ -63,8 +63,10 @@ def freeze_authored_document(
     authored.sent_document = sent
     authored.save()
 
-    if attach_to_application and sent:
-        _attach_to_application(application, authored.kind, sent)
+    if replace_sent and sent.is_sendable:
+        application.record_sent(sent, keep_previous=False)
+    else:
+        application.attach_files([sent])
 
     return authored
 
@@ -76,27 +78,14 @@ def _safe_stem(name: str) -> str:
 
 def _library_document_for_bytes(
     authored: AuthoredDocument, content: bytes, filename: str
-) -> Document | None:
+) -> Document:
     kind_map = {
         AuthoredDocument.Kind.CV: Document.Kind.CV,
         AuthoredDocument.Kind.COVER_LETTER: Document.Kind.COVER_LETTER,
+        AuthoredDocument.Kind.OTHER: Document.Kind.OTHER,
     }
-    doc_kind = kind_map.get(authored.kind)
-    if not doc_kind:
-        return None
     upload = ContentFile(content, name=filename)
-    return create_document(authored.owner, doc_kind, upload, label=authored.name)
-
-
-def _attach_to_application(application: Application, kind: str, document: Document) -> None:
-    update_fields = ["updated_at"]
-    if kind == AuthoredDocument.Kind.CV:
-        application.cv = document
-        update_fields.append("cv")
-    elif kind == AuthoredDocument.Kind.COVER_LETTER:
-        application.cover_letter = document
-        update_fields.append("cover_letter")
-    application.save(update_fields=update_fields)
+    return create_document(authored.owner, kind_map[authored.kind], upload, label=authored.name)
 
 
 def existing_application_attachment(

@@ -134,7 +134,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
-# Uploaded CVs and cover letters. They live outside STATIC_ROOT and there is
+# Uploaded documents. They live outside STATIC_ROOT and there is
 # deliberately no MEDIA_URL route: files are only served by the login-protected
 # document download view.
 PRIVATE_MEDIA_ROOT = Path(env("PRIVATE_MEDIA_ROOT", BASE_DIR / "private-media"))
@@ -167,7 +167,7 @@ STORAGES = {
 }
 
 DOCUMENT_MAX_UPLOAD_MB = int(env("DOCUMENT_MAX_UPLOAD_MB", "15"))
-# Uploading CVs and cover letters. Off in the demo by default, so strangers'
+# Uploading documents. Off in the demo by default, so strangers'
 # CVs never land on the server; documents already stored stay downloadable.
 DOCUMENT_UPLOADS_ENABLED = env_bool("DOCUMENT_UPLOADS_ENABLED", not DEMO_MODE)
 if not DOCUMENT_UPLOADS_ENABLED:

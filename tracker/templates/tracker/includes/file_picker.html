@@ -1,0 +1,19 @@
+{% if library %}
+<details class="file-picker">
+  <summary>Add from your documents ({{ library|length }})</summary>
+  <form method="post" action="{% url 'application-files-attach' application.pk %}" data-files-action data-files-pick>
+    {% csrf_token %}
+    <ul>
+      {% for document in library %}
+      <li>
+        <label>
+          <input type="checkbox" name="document" value="{{ document.pk }}">
+          <span>{{ document.label }} <small class="muted">{{ document.get_kind_display }} · {{ document.original_filename }} · {{ document.uploaded_at|date:"j M Y" }}</small></span>
+        </label>
+      </li>
+      {% endfor %}
+    </ul>
+    <button type="submit" class="secondary small">Attach selected</button>
+  </form>
+</details>
+{% endif %}

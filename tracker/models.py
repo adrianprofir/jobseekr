@@ -70,8 +70,12 @@ def document_upload_to(instance, filename):
     return f"documents/{timezone.now():%Y/%m}/{uuid.uuid4().hex}{suffix}"
 
 
+# Files the browser can show itself; anything else is always a download.
+VIEWABLE_EXTENSIONS = {"pdf", "jpg", "jpeg", "png"}
+
+
 class Document(models.Model):
-    """An exact file sent to an employer.
+    """An exact file in the account's library: a CV, a diploma, a reference letter.
 
     Documents are immutable: a new version of a CV is a new Document, so every
     application keeps pointing at the file that was actually sent.
@@ -80,6 +84,11 @@ class Document(models.Model):
     class Kind(models.TextChoices):
         CV = "cv", "CV"
         COVER_LETTER = "cover_letter", "Cover letter"
+        DIPLOMA = "diploma", "Diploma or certificate"
+        TRANSCRIPT = "transcript", "Transcript"
+        REFERENCE = "reference", "Reference letter"
+        PORTFOLIO = "portfolio", "Portfolio"
+        OTHER = "other", "Other file"
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="documents"
@@ -107,10 +116,30 @@ class Document(models.Model):
     def extension(self):
         return Path(self.original_filename).suffix.lower().lstrip(".")
 
+    @property
+    def is_viewable(self):
+        return self.extension in VIEWABLE_EXTENSIONS
+
+    @property
+    def is_sendable(self):
+        """Whether an application can record it as the CV or cover letter sent."""
+        return self.kind in SENT_KINDS
+
+    @property
+    def kind_in_text(self):
+        """The kind as it reads inside a sentence: "CV", "cover letter"."""
+        label = self.get_kind_display()
+        return label if label.isupper() else label.lower()
+
     def applications(self):
         return Application.objects.filter(
-            models.Q(cv=self) | models.Q(cover_letter=self)
-        ).select_related("company")
+            models.Q(cv=self) | models.Q(cover_letter=self) | models.Q(attachments__document=self)
+        ).distinct()
+
+
+# The kinds an application records one "sent" file of. Each value is also the
+# name of the Application field that holds it.
+SENT_KINDS = (Document.Kind.CV, Document.Kind.COVER_LETTER)
 
 
 def style_template_upload_to(instance, filename):
@@ -455,6 +484,97 @@ class Application(models.Model):
             message=f"Follow-up snoozed until {date_format(until)}.",
         )
 
+    def files(self):
+        """Every attached document: the CV and cover letter sent first, then the rest by kind."""
+        order = list(Document.Kind)
+        others = [a.document for a in self.attachments.select_related("document")]
+        others.sort(key=lambda document: order.index(document.kind))
+        return [document for document in (self.cv, self.cover_letter) if document] + others
+
+    @transaction.atomic
+    def attach_files(self, documents):
+        """Attach documents and return the ones that were not attached before.
+
+        The first CV and the first cover letter become the ones recorded as sent.
+        """
+        self.refresh_from_db(from_queryset=type(self).objects.select_for_update())
+        attached = {document.pk for document in self.files()}
+        added = []
+        for document in documents:
+            if document.pk in attached:
+                continue
+            if document.is_sendable and getattr(self, document.kind) is None:
+                setattr(self, document.kind, document)
+            else:
+                self.attachments.create(document=document)
+            attached.add(document.pk)
+            added.append(document)
+        if added:
+            names = ", ".join(f"{d.label} ({d.get_kind_display()})" for d in added)
+            self._save_files(f"Attached {names}.")
+        return added
+
+    @transaction.atomic
+    def detach_file(self, document):
+        """Take a document off this application; it stays in the library."""
+        self.refresh_from_db(from_queryset=type(self).objects.select_for_update())
+        if document.is_sendable and getattr(self, document.kind) == document:
+            setattr(self, document.kind, None)
+        elif not self.attachments.filter(document=document).delete()[0]:
+            return False
+        self._save_files(f"Removed {document.label} ({document.get_kind_display()}).")
+        return True
+
+    @transaction.atomic
+    def record_sent(self, document, *, keep_previous=True):
+        """Make a CV or cover letter the one recorded as sent.
+
+        The one it takes over from stays attached unless `keep_previous` is false.
+        """
+        if not document.is_sendable:
+            raise ValidationError("Only a CV or a cover letter can be recorded as sent.")
+        self.refresh_from_db(from_queryset=type(self).objects.select_for_update())
+        previous = getattr(self, document.kind)
+        if previous == document:
+            return
+        self.attachments.filter(document=document).delete()
+        setattr(self, document.kind, document)
+        if previous and keep_previous:
+            self.attachments.create(document=previous)
+        self._save_files(f"Recorded {document.label} as the {document.kind_in_text} sent.")
+
+    def _save_files(self, message):
+        self.save(update_fields=[*SENT_KINDS, "updated_at"])
+        self.events.create(kind=ApplicationEvent.Kind.FILES, message=message)
+
+
+class Attachment(models.Model):
+    """A library document attached to an application.
+
+    The CV and cover letter sent are not here but on `Application.cv` and
+    `Application.cover_letter`: there is one of each, and the overview and the
+    mark-as-sent flow need to know which. `Application.files` lists them together,
+    and its methods keep a document from being in both places.
+    """
+
+    application = models.ForeignKey(
+        Application, on_delete=models.CASCADE, related_name="attachments"
+    )
+    # RESTRICT for the same reason as Application.cv.
+    document = models.ForeignKey(Document, on_delete=models.RESTRICT, related_name="attachments")
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["application", "document"], name="unique_attachment_per_application"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.document} on {self.application}"
+
 
 class ApplicationEvent(models.Model):
     """Append-only activity log for an application."""
@@ -465,6 +585,7 @@ class ApplicationEvent(models.Model):
         EDITED = "edited", "Edited"
         NOTE = "note", "Note"
         FOLLOW_UP = "follow_up", "Follow-up"
+        FILES = "files", "Files"
 
     application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="events")
     kind = models.CharField(max_length=10, choices=Kind.choices)

@@ -7,7 +7,7 @@
 #
 # Produces:
 #   db.dump          PostgreSQL custom-format dump (restore with scripts/restore.sh)
-#   documents.tar.gz all uploaded CVs and cover letters
+#   documents.tar.gz all uploaded documents
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

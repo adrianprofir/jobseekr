@@ -228,6 +228,7 @@ def test_sandboxes_cannot_see_each_other(demo_mode):
         "application": objects["application"].first(),
         "company": objects["company"].first(),
         "document": objects["document"].first(),
+        "attached": objects["document"].filter(kind=Document.Kind.CV).first(),
         "authored_base": objects["authored_base"].first(),
         "authored_tailored": objects["authored_tailored"].first(),
     }

@@ -249,7 +249,6 @@ def test_edit_logs_status_change_and_edited_fields(auth_client, application):
             "posting_url": application.posting_url,
             "status": "interviewing",
             "date_applied": application.date_applied or "",
-            "cv": application.cv_id,
             "location": "Copenhagen",
         },
     )
@@ -260,29 +259,6 @@ def test_edit_logs_status_change_and_edited_fields(auth_client, application):
     assert "role" in message
     assert "location" in message
     assert "status" not in message
-
-
-def test_edit_keeps_previously_sent_cv_when_new_version_is_uploaded(
-    auth_client, application, cv, company
-):
-    other = Application.objects.create(
-        owner=company.owner, company=company, role_title="Other", cv=cv
-    )
-    auth_client.post(
-        reverse("application-edit", args=[other.pk]),
-        {
-            "company_name": "Acme",
-            "role_title": "Other",
-            "status": "applied",
-            "cv": cv.pk,
-            "new_cv": make_pdf("cv-v2.pdf"),
-        },
-    )
-    other.refresh_from_db()
-    application.refresh_from_db()
-    assert other.cv != cv
-    assert application.cv == cv
-    assert Document.objects.filter(kind=Document.Kind.CV).count() == 2
 
 
 def test_quick_status_change(auth_client, application):

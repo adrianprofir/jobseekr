@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load posting_tags %}
+{% load posting_tags static %}
 {% block title %}{{ application.role_title }} at {{ application.company.name }}{% endblock %}
 {% block content %}
 <p><a href="{% url 'application-list' %}">&larr; All applications</a></p>
@@ -37,16 +37,7 @@
       </dl>
     </article>
 
-    <article>
-      <header><strong>Documents sent</strong></header>
-      {% include "tracker/includes/document_row.html" with title="CV" document=application.cv %}
-      {% include "tracker/includes/document_row.html" with title="Cover letter" document=application.cover_letter %}
-      <p><a href="{% url 'application-authored-list' application.pk %}">Written documents for this application</a>
-      {% with tailored=application.authored_documents.all %}
-      {% if tailored %} ({{ tailored|length }} tailored){% endif %}
-      {% endwith %}
-      </p>
-    </article>
+    {% include "tracker/includes/application_files.html" %}
 
     <article>
       <header><strong>Notes</strong></header>
@@ -102,28 +93,13 @@
 
     <article>
       <header><strong>History</strong></header>
-      <ol class="timeline">
-        {% for event in events %}
-        <li class="event-{{ event.kind }}">
-          <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"j M Y, H:i" }}</time>
-          {% if event.kind == "status" %}
-          <strong>Status:</strong> {% if event.from_status %}{{ event.get_from_status_display }} &rarr; {% endif %}{{ event.get_to_status_display }}
-          {% elif event.kind == "created" %}
-          <strong>Created</strong>
-          {% elif event.kind == "edited" %}
-          <strong>Edited</strong>
-          {% elif event.kind == "follow_up" %}
-          <strong>Follow-up</strong>
-          {% else %}
-          <strong>Note</strong>
-          {% endif %}
-          {% if event.message %}<p class="message">{{ event.message }}</p>{% endif %}
-        </li>
-        {% empty %}
-        <li class="muted">No history yet.</li>
-        {% endfor %}
+      <ol class="timeline" data-history>
+        {% include "tracker/includes/timeline.html" %}
       </ol>
     </article>
   </div>
 </div>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'js/application-files.js' %}" defer></script>
 {% endblock %}

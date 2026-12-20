@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import authored_views, views
+from . import authored_views, file_views, views
 
 urlpatterns = [
     path("", views.application_list, name="application-list"),
@@ -13,6 +13,26 @@ urlpatterns = [
     path("applications/<int:pk>/follow-up/done/", views.follow_up_done, name="follow-up-done"),
     path(
         "applications/<int:pk>/follow-up/snooze/", views.follow_up_snooze, name="follow-up-snooze"
+    ),
+    path(
+        "applications/<int:pk>/files/upload/",
+        file_views.application_files_upload,
+        name="application-files-upload",
+    ),
+    path(
+        "applications/<int:pk>/files/attach/",
+        file_views.application_files_attach,
+        name="application-files-attach",
+    ),
+    path(
+        "applications/<int:pk>/files/<int:document_pk>/remove/",
+        file_views.application_file_remove,
+        name="application-file-remove",
+    ),
+    path(
+        "applications/<int:pk>/files/<int:document_pk>/sent/",
+        file_views.application_file_sent,
+        name="application-file-sent",
     ),
     path("follow-ups/", views.follow_up_list, name="follow-up-list"),
     path("summary/", views.weekly_summary, name="weekly-summary"),

@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>Documents</h1>
-    <p class="subtitle">Every CV and cover letter you uploaded, and which applications each was sent with. For Markdown you write in jobseekr, see <a href="{% url 'authored-hub' %}">Written documents</a>.</p>
+    <p class="subtitle">Every file you uploaded, and which applications each is attached to. For Markdown you write in jobseekr, see <a href="{% url 'authored-hub' %}">Written documents</a>.</p>
   </div>
   {% if uploads_enabled %}
   <div class="actions"><a role="button" href="{% url 'document-upload' %}">Upload document</a></div>
@@ -13,25 +13,28 @@
   {% endif %}
 </div>
 
-{% for kind, title, documents in sections %}
+{% for title, documents in sections %}
 <section>
   <h2>{{ title }}</h2>
-  {% if documents %}
   <div class="overflow-auto">
-  <table class="striped doc-table">
-    <thead><tr><th scope="col">Name</th><th scope="col">Uploaded</th><th scope="col">Sent with</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <table class="striped doc-table library-table">
+    <thead><tr><th scope="col">Name</th><th scope="col">Uploaded</th><th scope="col">Attached to</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
       {% for document, used_in in documents %}
       <tr>
         <td class="primary-cell">
-          <a href="{{ document.get_absolute_url }}"{% if document.extension == "pdf" %} target="_blank" rel="noopener"{% endif %}>{{ document.label }}</a>
+          <a href="{{ document.get_absolute_url }}"{% if document.is_viewable %} target="_blank" rel="noopener"{% endif %}>{{ document.label }}</a>
           <small>{{ document.original_filename }} · {{ document.size|filesizeformat }}</small>
         </td>
-        <td class="nowrap">{{ document.uploaded_at|date:"j M Y" }}</td>
-        <td>
-          {% for application in used_in %}
-          <a href="{{ application.get_absolute_url }}" title="{{ application.role_title }}">{{ application.company.name }}</a>{% if not forloop.last %}, {% endif %}
-          {% empty %}<span class="muted">Not sent yet</span>{% endfor %}
+        <td class="nowrap" data-label="Uploaded">{{ document.uploaded_at|date:"j M Y" }}</td>
+        <td data-label="Attached to">
+          {% if used_in %}
+          <ul class="plain-links">
+            {% for application in used_in %}
+            <li><a href="{{ application.get_absolute_url }}">{{ application.company.name }} - {{ application.role_title }}</a></li>
+            {% endfor %}
+          </ul>
+          {% else %}<span class="muted">No application</span>{% endif %}
         </td>
         <td class="nowrap">
           <a href="{{ document.get_absolute_url }}?download=1">Download</a>
@@ -42,9 +45,11 @@
     </tbody>
   </table>
   </div>
-  {% else %}
-  <p class="muted">No {{ title|lower }} yet.{% if uploads_enabled %} <a href="{% url 'document-upload' %}?kind={{ kind }}">Upload one</a>.{% endif %}</p>
-  {% endif %}
 </section>
+{% empty %}
+<article class="empty">
+  <p><strong>No documents yet.</strong></p>
+  <p>{% if uploads_enabled %}<a href="{% url 'document-upload' %}">Upload your CV</a>, or add files on an application: they are kept here for the next one.{% else %}Files you attach to applications are listed here.{% endif %}</p>
+</article>
 {% endfor %}
 {% endblock %}

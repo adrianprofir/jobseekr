@@ -59,6 +59,9 @@
     </div>
   </fieldset>
 
+  {% if application %}
+  <p class="form-section muted">The CV, cover letter and other files are on the <a href="{{ application.get_absolute_url }}#files">application page</a>.</p>
+  {% else %}
   <fieldset class="form-section">
     <legend>Documents sent</legend>
     {% if uploads_enabled %}
@@ -76,7 +79,9 @@
       {% include "tracker/includes/field.html" with field=form.new_cover_letter_label %}
       {% endif %}
     </div>
+    <p class="muted">You can add a diploma, references and other files on the application page once it is saved.</p>
   </fieldset>
+  {% endif %}
 
   <fieldset class="form-section">
     <legend>Contact and pay</legend>

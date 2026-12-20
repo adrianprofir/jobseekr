@@ -1,6 +1,6 @@
 """A tiny PDF writer for the demo's sample documents: one A4 page of plain text.
 
-The sample CVs and cover letter are generated rather than committed, so the
+The sample documents are generated rather than committed, so the
 repo holds no binary documents and every sandbox gets its own fresh copy. Only
 the standard Helvetica fonts are used, so nothing is embedded.
 """
