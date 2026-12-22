@@ -161,3 +161,16 @@ def test_cv_and_letter_already_sent_are_listed_as_files(migrate):
         documents["cover_letter"].pk,
     ]
     assert not application.attachments.exists()
+
+
+def test_files_of_the_old_export_cache_are_deleted(migrate, monkeypatch, tmp_path):
+    folder = tmp_path / ".export-cache"
+    folder.mkdir()
+    (folder / "594d02f2acaed5303ea137be040be3ea.djcache").write_bytes(b"an export")
+    (folder / "tmpab12_cd3").write_bytes(b"half an export")
+    monkeypatch.setenv("AUTHORED_EXPORT_CACHE_DIR", str(folder))
+    migrate([("tracker", "0012_cachedexport")])
+
+    latest(migrate)
+
+    assert not folder.exists()

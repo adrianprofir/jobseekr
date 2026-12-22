@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from demo import sandboxes, seed
 from demo.models import Sandbox
-from tracker.models import Application, AuthoredDocument, Company, Document
+from tracker.models import Application, AuthoredDocument, CachedExport, Company, Document
 from tracker.tests.test_tenancy import OBJECT_KINDS, VALID_POST, object_url
 
 pytestmark = pytest.mark.django_db
@@ -115,6 +115,58 @@ def test_leaving_deletes_the_workspace_at_once(
     assert f"Sandbox {sandbox.name} left (made for 192.0.2.10)" in caplog.text
     assert "You left the demo" in client.get(response["Location"]).content.decode()
     assert client.get("/")["Location"] == "/try/?next=/"
+
+
+def stub_export(monkeypatch, meanwhile=lambda: None):
+    """Export without pandoc or LibreOffice; `meanwhile` runs during the conversion."""
+
+    def convert(markdown, *, owner):
+        meanwhile()
+        return b"a visitor's PDF"
+
+    monkeypatch.setattr("tracker.authored_views.export_markdown_to_docx", convert)
+    monkeypatch.setattr(
+        "tracker.authored_views.export_markdown",
+        lambda markdown, *, owner: (b"", convert(markdown, owner=owner)),
+    )
+
+
+def download(client, user):
+    """Download one of the visitor's written documents as Word and as PDF."""
+    document = AuthoredDocument.objects.filter(owner=user, application=None).first()
+    for fmt in ("docx", "pdf"):
+        assert client.get(reverse("authored-export", args=[document.pk, fmt])).status_code == 200
+
+
+@pytest.mark.parametrize("ending", ["leave", "expire"])
+def test_ending_a_sandbox_deletes_its_downloads(demo_mode, monkeypatch, ending):
+    stub_export(monkeypatch)
+    other_client, other = started("198.51.100.7")
+    download(other_client, other.user)
+    client, sandbox = started()
+    download(client, sandbox.user)
+    assert CachedExport.objects.count() == 4
+
+    if ending == "leave":
+        client.post(reverse("demo-leave"))
+    else:
+        Sandbox.objects.filter(pk=sandbox.pk).update(expires_at=timezone.now())
+        call_command("expire_sandboxes")
+
+    assert (
+        list(CachedExport.objects.values_list("document__owner", flat=True)) == [other.user_id] * 2
+    )
+
+
+def test_a_download_still_converting_when_the_visitor_leaves_is_not_kept(demo_mode, monkeypatch):
+    client, sandbox = started()
+    stub_export(monkeypatch, meanwhile=lambda: sandboxes.delete(sandbox, reason="left"))
+    document = AuthoredDocument.objects.filter(owner=sandbox.user, application=None).first()
+
+    response = client.get(reverse("authored-export", args=[document.pk, "pdf"]))
+
+    assert response.status_code == 200
+    assert not CachedExport.objects.exists()
 
 
 def test_an_expired_sandbox_signs_the_visitor_out(demo_mode):

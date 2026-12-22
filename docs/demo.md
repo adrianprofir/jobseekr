@@ -24,7 +24,7 @@ What the demo mode does for a visitor is described in [Public demo mode](../READ
 | Service | Role | Networks |
 | --- | --- | --- |
 | `jobseekr-web` | gunicorn. Migrates on start. | `backend` and the external edge network |
-| `scheduler` | Deletes expired sandboxes and sessions every `SCHEDULER_INTERVAL_SECONDS`. | `backend` |
+| `scheduler` | Deletes expired sandboxes, sessions and kept downloads every `SCHEDULER_INTERVAL_SECONDS`. | `backend` |
 | `db` | Postgres, in a named volume. | `backend` |
 
 - `backend` is an internal network, so `db` and `scheduler` have no route to the internet.

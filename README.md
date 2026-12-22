@@ -373,6 +373,7 @@ It is meant for a dedicated demo deployment with its own database, never for an 
 - **Leaving and expiry.** "Leave the demo" replaces "Log out": it signs out and deletes the workspace at once.
   A sandbox is deleted `SANDBOX_LIFETIME_HOURS` (24) after it was made; a visitor who comes back later is sent to `/try/?expired=1`, which says so.
   `manage.py expire_sandboxes` deletes expired sandboxes, and `--all` deletes every one.
+  Deleting a sandbox deletes the kept copies of its Word and PDF downloads too.
 - **Limits.** At most `SANDBOX_MAX_ACTIVE` (100) sandboxes exist at once, and one visitor address may start `SANDBOX_RATE_LIMIT` (3) in `SANDBOX_RATE_WINDOW` seconds (3600).
   Beyond either, the Try page answers 503 or 429 with `Retry-After` and a sentence that says what happened.
   A left sandbox still counts toward the rate limit until it expires.
@@ -426,6 +427,10 @@ jobseekr compares what the paragraphs in it look like, so it also works for CVs 
 The page lists those choices so you can change them, and "Preview sample PDF" shows the result with a fictional CV.
 Page size, margins, header and footer are taken over as well, so check that the footer of the file suits every document.
 Pictures, columns and text boxes in the body are not.
+
+**Kept downloads.** jobseekr keeps each document's latest Word and PDF download in the database for 24 hours, so "Mark as sent" freezes the file you downloaded.
+It is deleted with the document or its account.
+Older ones are purged by the next download, and by `manage.py expire_sandboxes`, which the demo's scheduler runs.
 
 **Fonts.** The Word export keeps the fonts of the template.
 Word's own fonts cannot be shipped in the image, so the PDF export uses the closest open font: Carlito for Calibri and Caladea for Cambria (both have the same widths as the original), Liberation for Arial and Times New Roman, and Source Sans 3 for Aptos.
