@@ -369,3 +369,132 @@ def test_fetching_for_an_edit_holds_no_database_transaction(auth_client, monkeyp
     )
 
     assert seen == [False, False]
+
+
+TEAMTAILOR = "https://career.harbourline.example/jobs/1000001-senior-data-engineer"
+PASTED_AD = (
+    "We are hiring.\n\nHar du spørgsmål, så kontakt Mette Testesen på tlf. 00 11 22 33 "
+    "eller mette.testesen@firma.example."
+)
+
+
+def test_captured_contact_fills_the_form_and_is_saved(auth_client, serve_posting):
+    serve_posting("teamtailor.html")
+
+    page = auth_client.get(reverse("application-create"), {"url": TEAMTAILOR}).content.decode()
+
+    assert "contact person, contact email, contact phone" in page
+    assert field_value(page, "contact_name") == "Jane Example"
+    assert field_value(page, "contact_email") == "jane.example@harbourline.example"
+    assert field_value(page, "contact_phone") == "00 11 22 33"
+
+    response = auth_client.post(
+        reverse("application-create"),
+        {
+            "company_name": "Harbourline Systems",
+            "role_title": "Senior Data Engineer",
+            "status": "applied",
+            "contact_name": "Jane Example",
+            "contact_phone": "00 11 22 33",
+            "contact_other": "https://www.linkedin.com/in/jane-example-000",
+        },
+    )
+    application = Application.objects.get()
+    assert response.status_code == 302
+    assert application.contact_phone == "00 11 22 33"
+    detail = auth_client.get(application.get_absolute_url()).content.decode()
+    assert 'href="tel:00112233"' in detail
+    assert 'href="https://www.linkedin.com/in/jane-example-000"' in detail
+
+
+def test_captured_contact_fills_only_empty_fields(auth_client, serve_posting, application):
+    serve_posting("teamtailor.html")
+    application.contact_name = "Jane Example"
+    application.contact_phone = "44 55 66 77"
+    application.posting_url = TEAMTAILOR
+    application.save()
+
+    page = auth_client.get(
+        reverse("application-edit", args=[application.pk]), {"fetch": "1"}
+    ).content.decode()
+
+    assert field_value(page, "contact_name") == "Jane Example"
+    assert field_value(page, "contact_phone") == "44 55 66 77"
+    assert field_value(page, "contact_email") == "jane.example@harbourline.example"
+    assert "contact person" not in page.split("Filled in from the posting:")[1].split("</p>")[0]
+
+
+def test_another_persons_details_are_not_added_to_a_typed_contact(auth_client, serve_posting):
+    serve_posting("teamtailor.html")
+
+    page = auth_client.post(
+        reverse("application-create"),
+        {"fetch": "1", "posting_url": TEAMTAILOR, "contact_name": "John Sample"},
+    ).content.decode()
+
+    assert field_value(page, "contact_name") == "John Sample"
+    assert field_value(page, "contact_email") in ("", None)
+    assert field_value(page, "contact_phone") in ("", None)
+
+
+@pytest.mark.parametrize("button", ["read_ad", "fetch"])
+def test_pasted_ad_fills_in_the_contact(auth_client, button):
+    response = auth_client.post(
+        reverse("application-create"), {button: "1", "posting_markdown": PASTED_AD}
+    )
+    page = response.content.decode()
+
+    assert response.status_code == 200
+    assert not Application.objects.exists()
+    filled = "contact person, contact email, contact phone"
+    assert f"Filled in from the pasted ad:</strong> {filled}" in page
+    assert field_value(page, "contact_name") == "Mette Testesen"
+    assert field_value(page, "contact_email") == "mette.testesen@firma.example"
+    assert field_value(page, "contact_phone") == "00 11 22 33"
+
+
+def test_rich_paste_is_read_and_shown_as_markdown(auth_client, application):
+    page = auth_client.post(
+        reverse("application-edit", args=[application.pk]),
+        {
+            "read_ad": "1",
+            "posting_markdown": "Questions? Contact Jane Example",
+            "posting_paste_html": (
+                "<p><strong>Questions?</strong> Contact "
+                '<a href="mailto:jane@firma.example">Jane Example</a></p>'
+            ),
+        },
+    ).content.decode()
+
+    assert field_value(page, "contact_name") == "Jane Example"
+    assert field_value(page, "contact_email") == "jane@firma.example"
+    assert field_value(page, "posting_markdown").startswith("**Questions?**")
+    application.refresh_from_db()
+    assert application.contact_name == ""
+
+
+def test_pasted_ad_names_the_contact_when_the_link_cannot_be_read(auth_client):
+    page = auth_client.post(
+        reverse("application-create"),
+        {"fetch": "1", "posting_url": "https://jobs.example/42", "posting_markdown": PASTED_AD},
+    ).content.decode()
+
+    assert "Could not fill in the form from the link." in page
+    assert "Filled in from the pasted ad:" in page
+    assert field_value(page, "contact_name") == "Mette Testesen"
+
+
+@pytest.mark.parametrize(
+    "ad,message",
+    [
+        ("", "Paste the ad into"),
+        ("We are hiring developers.", "The ad names no contact person"),
+    ],
+)
+def test_pasted_ad_without_a_contact_says_so(auth_client, ad, message):
+    page = auth_client.post(
+        reverse("application-create"), {"read_ad": "1", "posting_markdown": ad}
+    ).content.decode()
+
+    assert message in page
+    assert field_value(page, "contact_name") in ("", None)

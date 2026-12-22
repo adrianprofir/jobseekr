@@ -19,7 +19,7 @@ from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .capture import board_name, capture_posting
+from .capture import Contact, board_name, capture_posting, find_contact
 from .capture.samples import find_sample
 from .duplicates import find_duplicates
 from .file_views import files_context, reused_note
@@ -32,6 +32,7 @@ from .forms import (
     StatusForm,
 )
 from .models import CLOSED_STATUSES, Application, ApplicationEvent, Company, Document, Status
+from .posting_body import paste_html_to_markdown
 from .reminders import due_reminders, upcoming_reminders
 from .summary import build_weekly_summary, parse_week, week_start
 
@@ -193,10 +194,16 @@ CAPTURED_FIELDS = {
     "location": "location",
     "work_mode": "work mode",
     "salary": "salary",
+    "contact_name": "contact person",
+    "contact_email": "contact email",
+    "contact_phone": "contact phone",
+    "contact_other": "how to reach",
     "source": "source",
     "posting_markdown": "a copy of the ad",
 }
 FILE_FIELDS = {"new_cv", "new_cover_letter"}
+# The form's buttons that fill fields in instead of saving.
+CAPTURE_BUTTONS = {"fetch", "read_ad"}
 
 
 @dataclass
@@ -208,6 +215,8 @@ class Capture:
     error: str = ""
     duplicates: list = field(default_factory=list)
     files_dropped: bool = False
+    # True when only the pasted ad was read, not a link.
+    pasted: bool = False
 
 
 def _captured_values(owner, posting):
@@ -226,6 +235,50 @@ def _captured_values(owner, posting):
     }
 
 
+def _contact_values(current, *contacts):
+    """The contact fields to fill from what was found, the most trusted source first.
+
+    Nothing is filled when the form already holds another person's details.
+    """
+    typed = {key: current[f"contact_{key}"].value() or "" for key in ("name", "email", "phone")}
+    found = Contact()
+    for contact in contacts:
+        if not contact.conflicts_with(**typed):
+            found = found.completed_by(contact)
+    return {
+        "contact_name": found.name,
+        "contact_email": found.email,
+        "contact_phone": found.phone,
+        "contact_other": found.other,
+    }
+
+
+def _fill_blanks(initial, current, values, *, replace=()):
+    """Put captured values into the empty fields; the names of those filled."""
+    filled = []
+    for name, value in values.items():
+        if value and (name in replace or not current[name].value()):
+            initial[name] = value
+            filled.append(CAPTURED_FIELDS[name])
+    return filled
+
+
+def _read_pasted_ad(owner, initial, instance=None):
+    """Fill the blank contact fields from the ad text in the form, without a link."""
+    current = ApplicationForm(initial=initial, instance=instance, owner=owner)
+    capture = Capture(url="", pasted=True)
+    ad = current["posting_markdown"].value() or ""
+    if not ad.strip():
+        capture.error = 'Paste the ad into "Copy of the job ad" first.'
+        return current, capture
+    contact = find_contact(ad, current["company_name"].value() or "")
+    values = _contact_values(current, contact)
+    capture.filled = _fill_blanks(initial, current, values)
+    if not contact:
+        capture.error = "The ad names no contact person or way to reach one."
+    return ApplicationForm(initial=initial, instance=instance, owner=owner), capture
+
+
 def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=False):
     """An unsaved form with the blank fields filled in from the posting at `url`.
 
@@ -242,17 +295,20 @@ def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=Fa
     capture = Capture(url=result.url, error=result.error)
     initial["posting_url"] = result.url
     current = ApplicationForm(initial=initial, instance=instance, owner=owner)
+    # An ad already pasted into the form can name the contact when the page does not.
+    pasted = current["posting_markdown"].value() or ""
+    contacts = [find_contact(pasted, current["company_name"].value() or "")]
     if result.posting:
-        for name, value in _captured_values(owner, result.posting).items():
-            if not value:
-                continue
-            replace = refresh_posting and name == "posting_markdown"
-            if replace or not current[name].value():
-                initial[name] = value
-                capture.filled.append(CAPTURED_FIELDS[name])
-    elif (source := board_name(result.url)) and not current["source"].value():
-        # The board is known from the link even when it would not show the page.
-        initial["source"] = source
+        contacts.insert(0, result.posting.contact)
+        values = _captured_values(owner, result.posting)
+        values |= _contact_values(current, *contacts)
+        replace = ("posting_markdown",) if refresh_posting else ()
+        capture.filled = _fill_blanks(initial, current, values, replace=replace)
+    else:
+        capture.filled = _fill_blanks(initial, current, _contact_values(current, *contacts))
+        if (source := board_name(result.url)) and not current["source"].value():
+            # The board is known from the link even when it would not show the page.
+            initial["source"] = source
     form = ApplicationForm(initial=initial, instance=instance, owner=owner)
     capture.duplicates = find_duplicates(
         owner,
@@ -265,13 +321,22 @@ def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=Fa
 
 
 def _capture_from_post(request, instance=None):
-    """Handle the form's "Fetch details" button: keep what was typed, fill the gaps."""
+    """Handle the form's fetch buttons: keep what was typed, fill the gaps."""
     typed = {
         name: request.POST.get(name)
         for name in ApplicationForm.base_fields
         if name not in FILE_FIELDS and name in request.POST
     }
-    form, capture = _capture_form(request.user, typed.get("posting_url", ""), typed, instance)
+    # Show a rich paste as the Markdown it will be saved as, so it can be read and edited.
+    paste = typed.pop("posting_paste_html", "").strip()
+    if paste and (converted := paste_html_to_markdown(paste)):
+        typed["posting_markdown"] = converted
+    url = typed.get("posting_url", "").strip()
+    ad_only = "read_ad" in request.POST or (not url and typed.get("posting_markdown", "").strip())
+    if ad_only:
+        form, capture = _read_pasted_ad(request.user, typed, instance)
+    else:
+        form, capture = _capture_form(request.user, url, typed, instance)
     capture.files_dropped = bool(request.FILES)
     return form, capture
 
@@ -351,7 +416,7 @@ def application_create(request):
         if company:
             initial["company_name"] = company.name
     capture = None
-    if request.method == "POST" and "fetch" in request.POST:
+    if request.method == "POST" and CAPTURE_BUTTONS & request.POST.keys():
         form, capture = _capture_from_post(request)
     elif request.method == "POST":
         form = ApplicationForm(request.POST, request.FILES, initial=initial, owner=request.user)
@@ -366,7 +431,7 @@ def application_create(request):
 
 @require_http_methods(["GET", "POST"])
 def application_edit(request, pk):
-    if request.method == "POST" and "fetch" not in request.POST:
+    if request.method == "POST" and not CAPTURE_BUTTONS & request.POST.keys():
         return _save_application_edit(request, pk)
     # Fetching a posting can take seconds, so it runs without a transaction or row lock.
     application = get_object_or_404(Application.objects.filter(owner=request.user), pk=pk)

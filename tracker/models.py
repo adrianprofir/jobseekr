@@ -391,6 +391,13 @@ class Application(models.Model):
     )
     contact_name = models.CharField("contact person", max_length=200, blank=True)
     contact_email = models.EmailField("contact email", blank=True)
+    contact_phone = models.CharField("contact phone", max_length=100, blank=True)
+    contact_other = models.CharField(
+        "how to reach",
+        max_length=500,
+        blank=True,
+        help_text="Anything else, e.g. a LinkedIn profile or when to call.",
+    )
     source = models.CharField(
         max_length=100, blank=True, help_text="Where you found it, e.g. LinkedIn or a referral."
     )

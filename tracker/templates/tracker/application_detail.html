@@ -28,9 +28,14 @@
         <dd>{% if application.is_closed %}<span class="muted">Closed</span>{% elif application.next_follow_up %}<span{% if application.follow_up_overdue %} class="warn"{% endif %}>{{ application.next_follow_up|date:"j M Y" }}{% if application.follow_up_overdue %} (due){% endif %}</span>{% else %}<span class="muted">None set</span>{% endif %}</dd>
         {% if application.salary %}<dt>Salary</dt><dd>{{ application.salary }}</dd>{% endif %}
         {% if application.source %}<dt>Source</dt><dd>{{ application.source }}</dd>{% endif %}
-        {% if application.contact_name or application.contact_email %}
+        {% if application.contact_name or application.contact_email or application.contact_phone or application.contact_other %}
         <dt>Contact</dt>
-        <dd>{{ application.contact_name }}{% if application.contact_email %}{% if application.contact_name %} · {% endif %}<a href="mailto:{{ application.contact_email }}">{{ application.contact_email }}</a>{% endif %}</dd>
+        <dd>
+          {% if application.contact_name %}<div>{{ application.contact_name }}</div>{% endif %}
+          {% if application.contact_email %}<div><a href="mailto:{{ application.contact_email }}">{{ application.contact_email }}</a></div>{% endif %}
+          {% if application.contact_phone %}<div><a href="tel:{{ application.contact_phone|cut:" " }}">{{ application.contact_phone }}</a></div>{% endif %}
+          {% if application.contact_other %}<div>{{ application.contact_other|urlize }}</div>{% endif %}
+        </dd>
         {% endif %}
         {% if application.posting_url %}<dt>Posting</dt><dd><a href="{{ application.posting_url }}" target="_blank" rel="noopener noreferrer">{{ application.posting_url }}</a></dd>{% endif %}
         <dt>Added</dt><dd>{{ application.created_at|date:"j M Y, H:i" }}</dd>

@@ -7,13 +7,22 @@ from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
 
+from .contact import Contact, find_contact
 from .extract import Posting, board_name, extract_posting
 from .fetch import FetchError, fetch_page
 from .samples import fetch_sample
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CaptureResult", "Posting", "board_name", "capture_posting", "normalize_posting_url"]
+__all__ = [
+    "CaptureResult",
+    "Contact",
+    "Posting",
+    "board_name",
+    "capture_posting",
+    "find_contact",
+    "normalize_posting_url",
+]
 
 
 @dataclass

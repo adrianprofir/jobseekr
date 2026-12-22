@@ -25,10 +25,18 @@
   {% endif %}
 
   {% if capture %}
-  <article class="capture-notice{% if capture.error %} capture-failed{% endif %}" role="status">
+  <article class="capture-notice{% if capture.error %} capture-failed{% endif %}" role="status"{% if capture.pasted %} tabindex="-1" autofocus{% endif %}>
+    {% if capture.pasted %}
     {% if capture.error %}
+    <p><strong>Nothing filled in from the pasted ad.</strong> {{ capture.error }}</p>
+    {% elif capture.filled %}
+    <p><strong>Filled in from the pasted ad:</strong> {{ capture.filled|join:", " }}. Check the details, then save.</p>
+    {% else %}
+    <p>The pasted ad had nothing to add to the contact details already in the form.</p>
+    {% endif %}
+    {% elif capture.error %}
     <p><strong>Could not fill in the form from the link.</strong> {{ capture.error }}</p>
-    <p>Fill in the details yourself{% if not form.posting_markdown.value %}, and paste the ad into "Copy of the job ad" to keep it{% endif %}.</p>
+    <p>{% if capture.filled %}<strong>Filled in from the pasted ad:</strong> {{ capture.filled|join:", " }}. Fill in the rest yourself{% else %}Fill in the details yourself{% endif %}{% if not form.posting_markdown.value %}, and paste the ad into "Copy of the job ad" to keep it{% endif %}.</p>
     {% elif capture.filled %}
     <p><strong>Filled in from the posting:</strong> {{ capture.filled|join:", " }}. Check the details, then save.</p>
     {% else %}
@@ -100,7 +108,9 @@
     <div class="field-grid">
       {% include "tracker/includes/field.html" with field=form.contact_name %}
       {% include "tracker/includes/field.html" with field=form.contact_email %}
-      {% include "tracker/includes/field.html" with field=form.salary span=True %}
+      {% include "tracker/includes/field.html" with field=form.contact_phone %}
+      {% include "tracker/includes/field.html" with field=form.salary %}
+      {% include "tracker/includes/field.html" with field=form.contact_other span=True %}
     </div>
   </fieldset>
 
@@ -111,6 +121,9 @@
   <div class="form-section posting-ad-field">
     {% if form.posting_paste_html %}{{ form.posting_paste_html }}{% endif %}
   {% include "tracker/includes/field.html" with field=form.posting_markdown %}
+    <div class="read-ad">
+      <button type="submit" name="read_ad" value="1" class="secondary outline" formnovalidate>Fill in contact from this ad</button>
+    </div>
     <details class="posting-preview-panel" data-posting-panel hidden>
       <summary>Preview saved ad</summary>
       <div class="posting-body" data-posting-preview aria-live="polite"></div>

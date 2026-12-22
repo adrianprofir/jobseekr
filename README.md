@@ -10,7 +10,7 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 
 ## Features
 
-- **Applications** with company, role, posting URL, location and work mode, status, date applied, salary notes, contact person, source, next follow-up date and free-form notes.
+- **Applications** with company, role, posting URL, location and work mode, status, date applied, salary notes, contact person with email, phone and other ways to reach them, source, next follow-up date and free-form notes.
 - **Status pipeline:** wishlist, applied, interviewing, offer, rejected, withdrawn, no response.
 - **History per application.** Creation, status changes and edits that change recorded fields are logged with a timestamp, and you can add your own updates (for example "Sent a follow-up email") together with a new follow-up date.
   Rejected, withdrawn and no-response applications clear their follow-up date and ignore follow-up dates submitted with notes.
@@ -37,6 +37,10 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
 - **Paste a link to capture a posting.** Paste a posting URL on the overview and jobseekr fetches the page and fills in the role, company, location, source, salary (when the ad states one) and a formatted copy of the ad.
   Nothing is saved until you review the form and save it.
   The "Fetch details" button next to the URL field does the same on the new and edit forms, filling only fields that are still empty.
+- **Contact person from the ad.** Capture also fills in who to contact and how: name, email, phone, and extras such as a LinkedIn profile or when to call.
+  It reads the posting's structured data and the ad text, in Danish and English, with plain rules and no external service.
+  It only takes what the ad offers as a way to get in touch, so footers, privacy notices, support lines and application-only mailboxes are ignored, and it leaves a field empty when unsure.
+  For an ad you pasted into "Copy of the job ad", use "Fill in contact from this ad" below it.
   If the page cannot be fetched or has no job details, the form says why and you fill it in yourself.
   Type a company name to pick an existing company or create a new one inline.
   Capture works best with LinkedIn, Jobindex, The Hub, Teamtailor and Emply pages, and falls back to schema.org job data and page metadata for other sites.
