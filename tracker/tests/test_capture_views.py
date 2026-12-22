@@ -149,7 +149,7 @@ def test_already_tracked_posting_is_flagged(auth_client, serve_posting, applicat
         reverse("application-create"), {"url": application.posting_url + "/"}
     ).content.decode()
 
-    assert "You already track this posting" in page
+    assert "You may already track this job:" in page
     assert application.get_absolute_url() in page
 
 

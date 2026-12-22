@@ -576,6 +576,47 @@ fieldset.form-section > legend {
   margin-top: 0.4rem;
 }
 
+/* The same job tracked already: nothing is saved until the user says so. */
+.duplicate-notice {
+  border-left-color: var(--jt-warn-border);
+  background: var(--jt-warn-bg);
+}
+
+/* It takes focus when the page loads; a ring around the whole notice adds nothing. */
+.duplicate-notice:focus {
+  outline: none;
+}
+
+.duplicate-notice button {
+  width: auto;
+  margin: 0.75rem 0 0;
+}
+
+.duplicate-list {
+  margin: 0.4rem 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.duplicate-list li {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0;
+}
+
+.duplicate-list a {
+  font-weight: 600;
+}
+
+.duplicate-list .badge {
+  margin-inline: 0.25rem;
+}
+
+/* Full text colour: the muted grey is too faint on the warning background. */
+.duplicate-list small {
+  display: block;
+}
+
 .posting-copy summary {
   color: var(--pico-primary);
 }
