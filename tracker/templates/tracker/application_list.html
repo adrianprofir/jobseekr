@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Applications{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -45,7 +46,7 @@
 <form class="filter-bar" method="get" aria-label="Search applications">
   {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
   <input type="search" name="q" value="{{ query }}" placeholder="Search company, role, location, contact, notes" aria-label="Search">
-  <select name="sort" aria-label="Sort by" onchange="this.form.submit()">
+  <select name="sort" aria-label="Sort by" data-autosubmit>
     {% for key, label in sort_options %}
     <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
     {% endfor %}
@@ -101,4 +102,7 @@
   <p>Paste a job posting URL above, or <a href="{% url 'application-create' %}">add your first application</a>.</p>
 </article>
 {% endif %}
+{% endblock %}
+{% block extra_scripts %}
+<script src="{% static 'js/autosubmit.js' %}" defer></script>
 {% endblock %}
