@@ -471,7 +471,7 @@ All settings come from environment variables; see `.env.example` for defaults an
 | `DEMO_LOG_RETENTION_DAYS` | Demo only: how long your logs keep visitor addresses, as stated on the Try page (14). |
 | `MAIN_SITE_URL` | A site to link back to from a strip on top of every page. Empty by default (no strip). |
 | `POSTHOG_PROJECT_KEY` | PostHog project API key. When unset or empty, analytics is fully off (the default for self-hosting and local development). |
-| `POSTHOG_HOST` | PostHog ingestion host (default `https://eu.i.posthog.com`). |
+| `POSTHOG_HOST` | PostHog ingestion host (default `https://eu.i.posthog.com`). With analytics on, the Content Security Policy of signed-in pages allows this host and its `-assets` host, and nothing else outside the app. |
 | `ANALYTICS_COOKIE_DOMAIN` | Optional `Domain` attribute for the shared analytics consent cookie. Empty uses a host-only cookie. |
 | `SCHEDULER_INTERVAL_SECONDS` | Compose `scheduler` service only: seconds between housekeeping runs (300). |
 | `EXISTING_DATA_OWNER` | Only read by the upgrade that introduced separate accounts, when more than one account exists: the username that gets the existing data. See [Upgrading](#upgrading-from-a-version-without-separate-accounts). |
