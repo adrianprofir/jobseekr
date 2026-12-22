@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from bs4 import BeautifulSoup
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
@@ -84,6 +85,18 @@ def test_list_search(auth_client, application):
 def test_list_sorting(auth_client, application, sort):
     response = auth_client.get(reverse("application-list"), {"sort": sort})
     assert response.status_code == 200
+
+
+def test_list_sort_control_works_under_the_content_security_policy(auth_client, application):
+    response = auth_client.get(reverse("application-list"))
+    page = BeautifulSoup(response.content, "html.parser")
+
+    select = page.select_one('form select[name="sort"]')
+    assert select.has_attr("data-autosubmit")
+    assert select.find_parent("form").select_one('button[type="submit"]')
+    assert page.select_one('script[src$="js/autosubmit.js"]')
+    assert not [name for tag in page.find_all() for name in tag.attrs if name.startswith("on")]
+    assert all(script.get("src") for script in page.find_all("script"))
 
 
 def test_list_sorts_by_company(auth_client, company):
