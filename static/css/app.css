@@ -576,15 +576,19 @@ fieldset.form-section > legend {
   margin-top: 0.4rem;
 }
 
+/* Takes focus after reading a pasted ad or finding a duplicate; a ring around it adds nothing. */
+.capture-notice:focus {
+  outline: none;
+}
+
+.read-ad button {
+  width: auto;
+}
+
 /* The same job tracked already: nothing is saved until the user says so. */
 .duplicate-notice {
   border-left-color: var(--jt-warn-border);
   background: var(--jt-warn-bg);
-}
-
-/* It takes focus when the page loads; a ring around the whole notice adds nothing. */
-.duplicate-notice:focus {
-  outline: none;
 }
 
 .duplicate-notice button {

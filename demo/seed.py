@@ -73,6 +73,7 @@ APPLICATIONS = [
         "salary": "650-700k DKK + pension",
         "source": "LinkedIn",
         "contact": ("Mette Holm", "mette.holm@nordlys-energy.example"),
+        "reach": ("00 11 22 33", "Best reached on Tuesdays between 9 and 11."),
         "cv": CV_BACKEND,
         "letter": LETTER,
         "files": [DIPLOMA],
@@ -100,6 +101,7 @@ APPLICATIONS = [
         "work_mode": "onsite",
         "source": "Indeed",
         "contact": ("Jonas Krog", "jonas.krog@fjordsoft.example"),
+        "reach": ("00 44 55 66", ""),
         "cv": CV_BACKEND,
         "ad": True,
         "history": [],
@@ -490,6 +492,7 @@ def _seed_application(user, spec, companies, documents, today):
     applied = spec.get("applied")
     started = applied if applied is not None else spec["created"]
     contact_name, contact_email = spec.get("contact", ("", ""))
+    contact_phone, contact_other = spec.get("reach", ("", ""))
     follow_up = spec.get("follow_up")
     application = Application.objects.create(
         owner=user,
@@ -503,6 +506,8 @@ def _seed_application(user, spec, companies, documents, today):
         salary=spec.get("salary", ""),
         contact_name=contact_name,
         contact_email=contact_email,
+        contact_phone=contact_phone,
+        contact_other=contact_other,
         source=spec.get("source", ""),
         next_follow_up=today + timedelta(days=follow_up) if follow_up is not None else None,
         cv=documents.get(spec.get("cv")),

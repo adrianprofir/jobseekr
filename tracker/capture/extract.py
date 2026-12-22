@@ -7,14 +7,15 @@ Sources, most trusted first:
 2. Known page layouts and title formats of common job boards.
 3. Generic page metadata: OpenGraph tags and the page title.
 
-Every field takes the first non-empty value in that order. All of it is
+Every field takes the first non-empty value in that order. The contact person
+comes from JSON-LD and then from the ad's own text (see contact.py). All of it is
 best-effort: the user reviews the result before anything is saved.
 """
 
 import html
 import json
 import re
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
@@ -26,6 +27,7 @@ from ..posting_body import (
     plain_from_markdown,
     trim_markdown,
 )
+from .contact import Contact, find_contact, structured_contact
 
 MAX_DESCRIPTION_CHARS = 50_000
 FIELD_MAX_CHARS = 200
@@ -41,6 +43,8 @@ SKIPPED_TAGS = {
 }  # fmt: skip
 # Page chrome left out when the ad text has to be taken from the whole page.
 CHROME_TAGS = {"nav", "header", "footer", "aside", "dialog"}
+# Page chrome built from plain elements, never searched for a contact person.
+CHROME_NAMES = re.compile(r"(?i)cookie|consent|footer")
 
 TITLE_SEPARATORS = re.compile(r"\s+[|\-–—·•]\s+")
 
@@ -55,14 +59,16 @@ class Posting:
     description_md: str = ""
     description: str = ""
     source: str = ""
+    # Taken as a whole, so two people's details are never mixed.
+    contact: Contact = field(default_factory=Contact)
 
     def merge(self, other):
         """Fill this posting's empty fields from another one."""
-        for field in fields(self):
-            if field.name == "description_md":
+        for item in fields(self):
+            if item.name in ("description_md", "contact"):
                 continue
-            if not getattr(self, field.name):
-                setattr(self, field.name, getattr(other, field.name))
+            if not getattr(self, item.name):
+                setattr(self, item.name, getattr(other, item.name))
         if not self.description_md and other.description_md:
             self.set_description_md(other.description_md)
 
@@ -261,6 +267,8 @@ def from_json_ld(soup):
             work_mode=WorkMode.REMOTE if remote and not location else "",
             salary=_salary(item.get("baseSalary")),
         )
+        for point in _as_list(item.get("applicationContact")):
+            posting.contact = posting.contact.completed_by(structured_contact(point))
         posting.set_description_md(fragment_to_markdown(item.get("description")))
         return posting
     return Posting()
@@ -417,14 +425,29 @@ def from_metadata(soup):
     return Posting(role_title=clean(role), company=clean(company))
 
 
-def _main_text(soup):
-    container = (
+def _without_chrome(container):
+    """The text of a page's main part, also minus footers and cookie banners."""
+    for tag in container.find_all(True):
+        if tag.decomposed:
+            continue
+        names = " ".join([tag.get("id") or "", *tag.get_attribute_list("class", [])])
+        if CHROME_NAMES.search(names):
+            tag.decompose()
+    return html_to_markdown(container)
+
+
+def _main_container(soup):
+    return (
         soup.select_one("[itemprop='description']")
         or soup.find("main")
         or soup.find("article")
         or soup.select_one("[role='main']")
         or soup.body
     )
+
+
+def _main_text(soup):
+    container = _main_container(soup)
     if container is None:
         return meta(soup, "og:description", "description")
     for tag in container.find_all(CHROME_TAGS):
@@ -464,8 +487,12 @@ def extract_posting(content, url, charset=None):
             posting.set_description_md(board_posting.description_md)
     posting.merge(from_career_site(soup, url))
     posting.merge(from_metadata(soup))
+    ad_text = posting.description_md
     if not posting.description_md:
         posting.set_description_md(_main_text(soup))
+        container = _main_container(soup)
+        ad_text = _without_chrome(container) if container else posting.description_md
     elif not posting.description:
         posting.description = plain_from_markdown(posting.description_md)
+    posting.contact = posting.contact.completed_by(find_contact(ad_text, posting.company))
     return posting
