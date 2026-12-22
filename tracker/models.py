@@ -265,6 +265,37 @@ class AuthoredDocument(models.Model):
         return self.source_base.updated_at > self.copied_at
 
 
+class CachedExport(models.Model):
+    """The bytes of a recent download of a written document.
+
+    See tracker/authored_export_cache.py.
+    """
+
+    document = models.ForeignKey(
+        AuthoredDocument, on_delete=models.CASCADE, related_name="cached_exports"
+    )
+    fmt = models.CharField(max_length=4, choices=AuthoredDocument.SentFormat.choices)
+    revision = models.DateTimeField(help_text="The document's updated_at when it was exported.")
+    content = models.BinaryField()
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["document", "fmt"], name="one_cached_export_per_document_format"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.fmt} of written document {self.document_id}"
+
+
+@receiver(models.signals.pre_delete, sender=AuthoredDocument)
+def lock_authored_document(sender, instance, **kwargs):
+    """Wait out a download being cached, so the cascade to CachedExport sees its row."""
+    AuthoredDocument.objects.select_for_update().filter(pk=instance.pk).values("pk").first()
+
+
 @receiver(models.signals.post_delete, sender=AuthoredDocument)
 def delete_authored_export_files(sender, instance, **kwargs):
     names = [f.name for f in (instance.frozen_docx, instance.frozen_pdf) if f.name]

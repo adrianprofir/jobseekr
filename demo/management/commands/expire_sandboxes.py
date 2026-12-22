@@ -1,5 +1,7 @@
 """Delete demo sandboxes past their expiry, or every one of them.
 
+Either way, also purge cached document downloads past their lifetime.
+
 The scheduler runs the first every few minutes; the second clears the demo:
 
     python manage.py expire_sandboxes
@@ -11,6 +13,7 @@ from django.utils import timezone
 
 from demo import sandboxes
 from demo.models import Sandbox
+from tracker.authored_export_cache import purge_expired_exports
 
 
 class Command(BaseCommand):
@@ -29,5 +32,6 @@ class Command(BaseCommand):
             gone = len(doomed)
         else:
             gone = sandboxes.expire_due(timezone.now())
+        purge_expired_exports()
         left = sandboxes.active().count()
         self.stdout.write(f"Deleted {gone} sandbox(es); {left} active.")
