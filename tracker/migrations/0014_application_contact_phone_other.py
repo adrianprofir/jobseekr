@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('tracker', '0011_application_files'),
+        ('tracker', '0013_delete_export_file_cache'),
     ]
 
     operations = [
