@@ -1,0 +1,10 @@
+{# Opened in a new tab, so that looking at a match does not lose what was typed. #}
+<ul class="duplicate-list">
+  {% for other in duplicates %}
+  <li>
+    <a href="{{ other.get_absolute_url }}" target="_blank" rel="noopener">{{ other.role_title }} at {{ other.company.name }}<span class="visually-hidden"> (opens in a new tab)</span></a>
+    {% include "tracker/includes/status_badge.html" with status=other.status label=other.get_status_display %}
+    <small>{% if other.date_applied %}Applied {{ other.date_applied|date:"j M Y" }}{% else %}Not applied yet{% endif %} &middot; {{ other.duplicate_reason }}</small>
+  </li>
+  {% endfor %}
+</ul>

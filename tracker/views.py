@@ -5,6 +5,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
@@ -20,6 +21,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .capture import board_name, capture_posting
 from .capture.samples import find_sample
+from .duplicates import find_duplicates
 from .file_views import files_context, reused_note
 from .forms import (
     ApplicationForm,
@@ -224,15 +226,6 @@ def _captured_values(owner, posting):
     }
 
 
-def _duplicates(owner, url, exclude_pk=None):
-    base = url.rstrip("/")
-    return list(
-        Application.objects.filter(owner=owner, posting_url__in={url, base, base + "/"})
-        .exclude(pk=exclude_pk)
-        .select_related("company")
-    )
-
-
 def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=False):
     """An unsaved form with the blank fields filled in from the posting at `url`.
 
@@ -260,8 +253,15 @@ def _capture_form(owner, url, initial=None, instance=None, *, refresh_posting=Fa
     elif (source := board_name(result.url)) and not current["source"].value():
         # The board is known from the link even when it would not show the page.
         initial["source"] = source
-    capture.duplicates = _duplicates(owner, result.url, exclude_pk=instance and instance.pk)
-    return ApplicationForm(initial=initial, instance=instance, owner=owner), capture
+    form = ApplicationForm(initial=initial, instance=instance, owner=owner)
+    capture.duplicates = find_duplicates(
+        owner,
+        url=result.url,
+        company=form["company_name"].value() or "",
+        role=form["role_title"].value() or "",
+        exclude_pk=instance and instance.pk,
+    )
+    return form, capture
 
 
 def _capture_from_post(request, instance=None):
@@ -274,6 +274,73 @@ def _capture_from_post(request, instance=None):
     form, capture = _capture_form(request.user, typed.get("posting_url", ""), typed, instance)
     capture.files_dropped = bool(request.FILES)
     return form, capture
+
+
+def _identity(application):
+    """What duplicates are matched on, as `find_duplicates` takes it."""
+    return {
+        "url": application.posting_url,
+        "company": application.company.name,
+        "role": application.role_title,
+    }
+
+
+def _unconfirmed_duplicates(request, form, before=None):
+    """The matches to ask about before saving a valid form; empty when it may be saved.
+
+    "Save anyway" confirms the matches that were on screen, so a change that turns
+    up another one asks again. An edit only asks about matches it brings about:
+    those of the application as it was (`before`) were accepted when it was saved.
+    """
+    search = {"owner": request.user, "exclude_pk": form.instance.pk}
+    matches = find_duplicates(
+        url=form.cleaned_data["posting_url"],
+        company=form.cleaned_data["company_name"],
+        role=form.cleaned_data["role_title"],
+        **search,
+    )
+    if not matches:
+        return []
+    accepted = set(request.POST.get("save_anyway", "").split())
+    if before:
+        accepted |= {str(other.pk) for other in find_duplicates(**before, **search)}
+    return matches if any(str(other.pk) not in accepted for other in matches) else []
+
+
+def _duplicate_context(request, duplicates):
+    """For the "Not saved yet" notice above a form that is shown again."""
+    return {
+        "duplicates": duplicates,
+        "confirm_value": " ".join(str(other.pk) for other in duplicates),
+        # A browser does not keep chosen files when a page is shown again.
+        "dropped_files": [upload.name for upload in request.FILES.values()],
+    }
+
+
+@transaction.atomic
+def _save_new_application(request, form):
+    """Save a valid new application, or return the form again to confirm a duplicate."""
+    # One save per account at a time, so a double click cannot slip past the check.
+    get_user_model().objects.select_for_update(no_key=True).get(pk=request.user.pk)
+    if duplicates := _unconfirmed_duplicates(request, form):
+        return render(
+            request,
+            "tracker/application_form.html",
+            _form_context(form, **_duplicate_context(request, duplicates)),
+        )
+    application = form.save()
+    application.events.create(
+        kind=ApplicationEvent.Kind.CREATED,
+        to_status=application.status,
+        message=f"Added as {application.get_status_display().lower()}.",
+    )
+    # The ones that are the CV or letter sent are attached already.
+    application.attach_files(form.reused)
+    logger.info("Application %s created: %s", application.pk, application)
+    messages.success(request, f"Saved {application}.")
+    for document in dict.fromkeys(form.reused):
+        messages.info(request, reused_note(document))
+    return redirect(application)
 
 
 @require_http_methods(["GET", "POST"])
@@ -289,19 +356,7 @@ def application_create(request):
     elif request.method == "POST":
         form = ApplicationForm(request.POST, request.FILES, initial=initial, owner=request.user)
         if form.is_valid():
-            application = form.save()
-            application.events.create(
-                kind=ApplicationEvent.Kind.CREATED,
-                to_status=application.status,
-                message=f"Added as {application.get_status_display().lower()}.",
-            )
-            # The ones that are the CV or letter sent are attached already.
-            application.attach_files(form.reused)
-            logger.info("Application %s created: %s", application.pk, application)
-            messages.success(request, f"Saved {application}.")
-            for document in dict.fromkeys(form.reused):
-                messages.info(request, reused_note(document))
-            return redirect(application)
+            return _save_new_application(request, form)
     elif url := request.GET.get("url", "").strip():
         form, capture = _capture_form(request.user, url, initial)
     else:
@@ -340,12 +395,20 @@ def _save_application_edit(request, pk):
         Application.objects.filter(owner=request.user).select_for_update(), pk=pk
     )
     old_status = application.status
+    # Read before validation, which writes the typed values into the instance.
+    before = _identity(application)
     form = ApplicationForm(request.POST, request.FILES, instance=application, owner=request.user)
-    if not form.is_valid():
+    valid = form.is_valid()
+    duplicates = _unconfirmed_duplicates(request, form, before) if valid else []
+    if duplicates or not valid:
         return render(
             request,
             "tracker/application_form.html",
-            _form_context(form, application=application),
+            _form_context(
+                form,
+                application=application,
+                **(_duplicate_context(request, duplicates) if duplicates else {}),
+            ),
         )
     application = form.save()
     if application.status != old_status:

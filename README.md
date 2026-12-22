@@ -38,9 +38,13 @@ Optional PostHog analytics (EU cloud) can be turned on with `POSTHOG_PROJECT_KEY
   Nothing is saved until you review the form and save it.
   The "Fetch details" button next to the URL field does the same on the new and edit forms, filling only fields that are still empty.
   If the page cannot be fetched or has no job details, the form says why and you fill it in yourself.
-  jobseekr also warns when you already track the same posting URL.
   Type a company name to pick an existing company or create a new one inline.
   Capture works best with LinkedIn, Jobindex, The Hub, Teamtailor and Emply pages, and falls back to schema.org job data and page metadata for other sites.
+- **No accidental duplicates.** Saving an application that links to a posting you already track, or names the same role at the same company, asks first.
+  Nothing is saved until you choose "Save anyway", so applying again later is still possible.
+  Links are compared without "www.", trailing slashes, fragments and tracking parameters, and titles without case, spacing and punctuation.
+  Editing asks only when the change creates a new match, and "Fetch details" warns as soon as it has read the posting.
+  Only your own applications are compared.
 - **Copy of the job ad.** The ad is stored as Markdown (headings, lists, emphasis and links) and rendered on the application page, with a plain-text index for search.
   Link capture fills it in, or you can paste plain text or rich HTML from the clipboard.
   Applications without a copy offer a "Fetch a copy from the posting" link while the posting is still up.
@@ -486,6 +490,7 @@ All settings come from environment variables; see `.env.example` for defaults an
 | `config/` | Django settings (all from environment variables), URLs and WSGI entry point. |
 | `tracker/` | The app: models, forms, views, templates and tests. |
 | `tracker/capture/` | Link capture: the guarded page fetcher, the job posting extractor and the demo's sample postings. |
+| `tracker/duplicates.py` | Matching an application against the ones already tracked. |
 | `tracker/summary.py`, `tracker/reminders.py` | The weekly summary and the follow-up reminder lists. |
 | `tracker/capture/postings/` | Synthetic job posting pages: the capture tests run against them, and the demo serves some as sample links. |
 | `tracker/authored_*.py` | Written documents: views and forms, the Markdown structure (`authored_structure.py`), reading a Word template (`authored_styles.py`) and the export itself. |
